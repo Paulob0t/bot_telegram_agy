@@ -85,7 +85,11 @@ func agyChats(cfg *config.Config, cwd string) []chatItem {
 		if !chats.AgyConversationExists(cfg, c.ConversationID) {
 			continue
 		}
-		out = append(out, chatItem{ID: c.ConversationID, Title: c.Title})
+		title := c.Title
+		if title == "" {
+			title = chats.GetAgyConversationTitle(cfg, c.ConversationID)
+		}
+		out = append(out, chatItem{ID: c.ConversationID, Title: title})
 		if len(out) >= maxResumeChats {
 			break
 		}

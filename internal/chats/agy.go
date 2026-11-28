@@ -23,7 +23,7 @@ func ListAgyConversations(cfg *config.Config, limit int) []AgyConversation {
 	if _, err := os.Stat(cfg.DBPath); err != nil {
 		return nil
 	}
-	query := "SELECT conversation_id, title, last_modified_time, workspace_uris FROM conversation_summaries WHERE title != '' ORDER BY last_modified_time DESC"
+	query := "SELECT conversation_id, title, last_modified_time, workspace_uris FROM conversation_summaries ORDER BY last_modified_time DESC"
 	cmd := exec.Command("sqlite3", "-json", cfg.DBPath, query)
 	out, err := cmd.Output()
 	if err != nil || len(out) == 0 {
@@ -35,6 +35,9 @@ func ListAgyConversations(cfg *config.Config, limit int) []AgyConversation {
 	}
 	for i := range rows {
 		rows[i].Title = strings.Join(strings.Fields(rows[i].Title), " ")
+		if rows[i].Title == "" {
+			rows[i].Title = firstUserMessage(rows[i].ConversationID)
+		}
 	}
 	if limit > 0 && len(rows) > limit {
 		return rows[:limit]
@@ -101,6 +104,50 @@ func GetAgyConversationPreview(convID string, maxMsgs int) string {
 		msgs = msgs[len(msgs)-maxMsgs:]
 	}
 	return strings.Join(msgs, "\n")
+}
+
+// firstUserMessage titles chats started from the app: headless AGY runs never
+// get a summary title, so the request itself is the best label.
+func firstUserMessage(convID string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || convID == "" {
+		return ""
+	}
+	f, err := os.Open(filepath.Join(home, ".gemini", "antigravity-cli", "brain", convID, ".system_generated", "logs", "transcript.jsonl"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
+	for sc.Scan() {
+		var e struct {
+			Type    string `json:"type"`
+			Content string `json:"content"`
+		}
+		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Type != "USER_INPUT" {
+			continue
+		}
+		text := e.Content
+		if i := strings.Index(text, "<USER_REQUEST>"); i >= 0 {
+			text = text[i+len("<USER_REQUEST>"):]
+		}
+		if i := strings.Index(text, "[Mobile:"); i >= 0 {
+			text = text[:i]
+		}
+		if i := strings.Index(text, "</USER_REQUEST>"); i >= 0 {
+			text = text[:i]
+		}
+		text = strings.Join(strings.Fields(text), " ")
+		if text == "" {
+			continue
+		}
+		if r := []rune(text); len(r) > 60 {
+			text = string(r[:60]) + "…"
+		}
+		return text
+	}
+	return ""
 }
 
 // AgyConversationExists reports whether AGY still has the conversation's data file.
