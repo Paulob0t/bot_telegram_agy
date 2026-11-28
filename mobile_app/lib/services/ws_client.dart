@@ -478,7 +478,7 @@ class AgyWsClient extends ChangeNotifier {
       _addDebugLog(
         '→ send: ${text.length > 40 ? "${text.substring(0, 40)}…" : text}',
       );
-      _setCharacterState(CharacterState.thinking);
+      if (!isControlCmd) _setCharacterState(CharacterState.thinking);
       notifyListeners();
       return true;
     } catch (err) {
@@ -783,6 +783,9 @@ class AgyWsClient extends ChangeNotifier {
       }
       _streamingTargetSessionId = _activeSessionId;
       _activity = AgentActivity.idle;
+      if (sid == currentSid && _characterState == CharacterState.thinking) {
+        _characterState = CharacterState.idle;
+      }
       unawaited(_saveLocalHistory());
       if (!isAppInForeground && ev.text.trim().isNotEmpty) {
         final lines = ev.text.trim().split('\n');
