@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"agente-bot/internal/executor"
+	"agente-bot/internal/schedules"
 )
 
 const (
@@ -15,11 +16,19 @@ const (
 	EventTypeToolLogs EventType = "tool_logs"
 	// EventTypeProcesses carries the live processes started by agy/claude.
 	EventTypeProcesses EventType = "processes"
+	// EventTypeSchedules carries the jobs the claude sessions of the PC scheduled.
+	EventTypeSchedules EventType = "schedules"
 
 	procPollInterval = 1500 * time.Millisecond
 	// procRefreshEvery resends an unchanged list so CPU and memory stay current.
 	procRefreshEvery = 4
 	toolLogKeep      = 300
+	// toolLogTTL is how long a finished tool call stays in the timeline.
+	toolLogTTL = 15 * time.Minute
+	// toolLogStaleAfter drops a call still "running" after this long: its run died.
+	toolLogStaleAfter = 2 * time.Hour
+	// schedEvery scans the schedules every this many process polls (about 10 s).
+	schedEvery = 7
 )
 
 // activityLog keeps the latest tool calls, results already merged in.
@@ -29,9 +38,10 @@ type activityLog struct {
 	byID  map[string]executor.ToolLog
 }
 
-func (a *activityLog) add(l executor.ToolLog) {
+func (a *activityLog) add(l executor.ToolLog) executor.ToolLog {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	l.At = time.Now().UnixMilli()
 	if a.byID == nil {
 		a.byID = make(map[string]executor.ToolLog)
 	}
@@ -43,19 +53,41 @@ func (a *activityLog) add(l executor.ToolLog) {
 			a.order = a.order[1:]
 		}
 		a.byID[l.ID] = l
-		return
+		return l
 	}
-	a.byID[l.ID] = mergeToolLog(prev, l)
+	merged := mergeToolLog(prev, l)
+	merged.At = l.At
+	a.byID[l.ID] = merged
+	return merged
 }
 
+// list returns the timeline without the calls that finished more than
+// toolLogTTL ago, which it also forgets.
 func (a *activityLog) list() []executor.ToolLog {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	now := time.Now()
 	out := make([]executor.ToolLog, 0, len(a.order))
+	keep := a.order[:0]
 	for _, id := range a.order {
-		out = append(out, a.byID[id])
+		l := a.byID[id]
+		if toolLogExpired(l, now) {
+			delete(a.byID, id)
+			continue
+		}
+		keep = append(keep, id)
+		out = append(out, l)
 	}
+	a.order = keep
 	return out
+}
+
+func toolLogExpired(l executor.ToolLog, now time.Time) bool {
+	age := now.Sub(time.UnixMilli(l.At))
+	if l.Status == executor.LogRunning {
+		return age > toolLogStaleAfter
+	}
+	return age > toolLogTTL
 }
 
 // mergeToolLog lays a result over its call: empty fields keep the call's value.
@@ -80,7 +112,7 @@ func mergeToolLog(base, upd executor.ToolLog) executor.ToolLog {
 }
 
 func (s *Service) emitToolLog(l executor.ToolLog, perReq func(Event)) {
-	s.logs.add(l)
+	l.At = s.logs.add(l).At
 	s.broadcast(Event{Type: EventTypeToolLog, Log: &l, Engine: l.Engine}, perReq)
 }
 
@@ -96,6 +128,13 @@ func (s *Service) ProcessSnapshot() Event {
 	return Event{Type: EventTypeProcesses, Processes: s.procs, Done: true}
 }
 
+// ScheduleSnapshot is the last list of scheduled jobs.
+func (s *Service) ScheduleSnapshot() Event {
+	s.procMu.RLock()
+	defer s.procMu.RUnlock()
+	return Event{Type: EventTypeSchedules, Schedules: s.scheds, Done: true}
+}
+
 // ConnectSnapshot lists the non-empty timeline and process events for a new client.
 func (s *Service) ConnectSnapshot() []Event {
 	var out []Event
@@ -105,6 +144,10 @@ func (s *Service) ConnectSnapshot() []Event {
 	if ev := s.ProcessSnapshot(); len(ev.Processes) > 0 {
 		out = append(out, ev)
 	}
+	if ev := s.ScheduleSnapshot(); len(ev.Schedules) > 0 {
+		out = append(out, ev)
+	}
+	out = append(out, pendingQuestionEvents()...)
 	return out
 }
 
@@ -118,13 +161,26 @@ func (s *Service) KillProcess(pid int) bool {
 func (s *Service) RunProcessMonitor(ctx context.Context) {
 	ticker := time.NewTicker(procPollInterval)
 	defer ticker.Stop()
-	lastSig := ""
+	lastSig, lastSched := "", ""
 	tick := 0
+	scanner := schedules.NewScanner("")
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+		if tick%schedEvery == 0 && s.sched != nil {
+			s.refreshSchedules(true)
+		} else if tick%schedEvery == 0 {
+			jobs := scanner.Scan()
+			if sig := schedules.Signature(jobs); sig != lastSched {
+				lastSched = sig
+				s.procMu.Lock()
+				s.scheds = jobs
+				s.procMu.Unlock()
+				s.broadcast(Event{Type: EventTypeSchedules, Schedules: jobs, Done: true}, nil)
+			}
 		}
 		list := executor.Procs.Snapshot()
 		sig := executor.Signature(list)

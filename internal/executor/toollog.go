@@ -29,6 +29,8 @@ type ToolLog struct {
 	Background bool `json:"background,omitempty"`
 	// Parent is the tool_use ID of the subagent (Task/Agent) that made this call.
 	Parent string `json:"parent,omitempty"`
+	// At is when the entry last changed, in unix milliseconds.
+	At int64 `json:"at,omitempty"`
 }
 
 const (

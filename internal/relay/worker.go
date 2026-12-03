@@ -124,7 +124,8 @@ func connectAndServeWorker(ctx context.Context, cfg *config.Config, st *state.Bo
 	}
 	unsub := ag.Subscribe(func(ev agent.Event) {
 		// Prompt events reach the hub through ExecuteWithState's onEvent instead.
-		if ev.Type == agent.EventTypeNotify || ev.Type == agent.EventTypePermission || ev.Type == agent.EventTypeProcesses {
+		if ev.Type == agent.EventTypeNotify || ev.Type == agent.EventTypePermission || ev.Type == agent.EventTypeProcesses || ev.Type == agent.EventTypeQuestion ||
+			ev.Type == agent.EventTypeSchedules || ag.IsBackgroundEvent(ev) {
 			_ = sc.writeJSON(ev)
 		}
 	})
@@ -256,4 +257,9 @@ func sleepWithContext(ctx context.Context, d time.Duration) bool {
 	case <-timer.C:
 		return true
 	}
+}
+
+// ChatState returns the state of app chat sid, shared with the hub worker.
+func ChatState(global *state.BotSessionState, sid string) *state.BotSessionState {
+	return sessionStore(global).Get(sid)
 }

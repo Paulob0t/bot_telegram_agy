@@ -24,6 +24,9 @@ type StreamCallbacks struct {
 	OnActivity func(a Activity)
 	// OnToolLog reports each tool call and, later under the same ID, its result.
 	OnToolLog func(l ToolLog)
+	// Env adds variables to the CLI's environment, e.g. the app chat it serves,
+	// which agente-bot programar reads to run a scheduled task in that same chat.
+	Env []string
 }
 
 // RunPrompt mantiene compatibilidad hacia atrás con callbacks simples de texto parcial.
@@ -174,7 +177,7 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = execCWD
-	cmd.Env = append(os.Environ(), envExtra...)
+	cmd.Env = append(append(os.Environ(), envExtra...), cb.Env...)
 	configureProcessGroup(cmd)
 
 	stdout, err := cmd.StdoutPipe()

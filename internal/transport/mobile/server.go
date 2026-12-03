@@ -22,6 +22,7 @@ import (
 	"agente-bot/internal/commands"
 	"agente-bot/internal/config"
 	"agente-bot/internal/obsidian"
+	"agente-bot/internal/schedules"
 	"agente-bot/internal/state"
 	"agente-bot/internal/uploads"
 )
@@ -61,6 +62,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/notify", s.handleNotify)
 	mux.HandleFunc("/permission", s.handlePermission)
+	mux.HandleFunc("/question", s.handleQuestion)
+	mux.HandleFunc("/schedule", s.handleSchedule)
+	mux.HandleFunc("/schedule/cancel", s.handleScheduleCancel)
 	mux.HandleFunc("/upload", s.handleUpload)
 	mux.HandleFunc("/scan", s.handleScan)
 	mux.HandleFunc("/options", s.handleOptions)
@@ -227,6 +231,82 @@ func (s *Server) handlePermission(w http.ResponseWriter, r *http.Request) {
 	decision := s.agent.RequestPermission(ctx, body.Tool, body.Detail, body.Workspace)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"decision": string(decision)})
+}
+
+// QuestionWait bounds how long the AskUserQuestion hook waits for the phone;
+// afterwards the question shows in the terminal as usual.
+const QuestionWait = 10 * time.Minute
+
+func (s *Server) handleQuestion(w http.ResponseWriter, r *http.Request) {
+	if !s.isAuthorized(r) {
+		http.Error(w, "no autorizado", http.StatusUnauthorized)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Questions []agent.Question `json:"questions"`
+		Workspace string           `json:"workspace"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 256*1024)).Decode(&body); err != nil {
+		http.Error(w, "JSON inválido", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), QuestionWait)
+	defer cancel()
+	answers, status := s.agent.AskQuestions(ctx, body.Questions, body.Workspace)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": status, "answers": answers})
+}
+
+// handleSchedule lists the scheduled jobs (GET) or adds one (POST); used by
+// agente-bot programar.
+func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
+	if !s.isAuthorized(r) {
+		http.Error(w, "no autorizado", http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	switch r.Method {
+	case http.MethodGet:
+		_ = json.NewEncoder(w).Encode(s.agent.ListJobs())
+	case http.MethodPost:
+		var req schedules.NewJobRequest
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64*1024)).Decode(&req); err != nil {
+			http.Error(w, "JSON inválido", http.StatusBadRequest)
+			return
+		}
+		job, err := s.agent.AddJob(req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(job)
+	default:
+		http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Server) handleScheduleCancel(w http.ResponseWriter, r *http.Request) {
+	if !s.isAuthorized(r) {
+		http.Error(w, "no autorizado", http.StatusUnauthorized)
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if r.Method != http.MethodPost || json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body) != nil {
+		http.Error(w, "se espera POST {\"id\":...}", http.StatusBadRequest)
+		return
+	}
+	if !s.agent.CancelJob(body.ID) {
+		http.Error(w, "no existe o ya terminó", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
@@ -462,15 +542,9 @@ func (s *Server) processClientMessage(ctx context.Context, ws *wsConn, raw []byt
 }
 
 func FormatConnectionInfo(cfg *config.Config) string {
-	tsIP := config.DetectTailscaleIPv4()
 	var sb strings.Builder
-	sb.WriteString("📱 **Conexión WebSocket Móvil (Flutter + Rive)**\n\n")
-	if tsIP != "" {
-		sb.WriteString(fmt.Sprintf("• 🟢 **Tailscale IP:** `%s`\n", tsIP))
-		sb.WriteString(fmt.Sprintf("• 🔗 **URL Móvil (Tailscale):** `ws://%s:8080/ws`\n", tsIP))
-	} else {
-		sb.WriteString("• 🟡 **Tailscale:** `No detectado aún` *(ejecuta `scripts/setup-tailscale`)*\n")
-	}
+	sb.WriteString("📱 **Conexión de la app**\n\n")
+	sb.WriteString("• 🌐 **Desde fuera:** la app encuentra el hub por el Gist y entra por la Quick Tunnel de Cloudflare (`agent-hub.service`).\n")
 	sb.WriteString("• 💻 **URL Local (PC / Emulador):** `ws://127.0.0.1:8080/ws`\n")
 	sb.WriteString(fmt.Sprintf("• 🔑 **Bearer Token (`MOBILE_WS_TOKEN`):** `%s`", cfg.MobileWSToken))
 	return sb.String()

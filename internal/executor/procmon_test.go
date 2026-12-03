@@ -33,11 +33,11 @@ func TestProcTrackerSeesChildrenAndKeepsOrphans(t *testing.T) {
 		}
 	}
 
-	// The CLI ended: its children stay listed as orphans.
+	// No longer a root: the whole tree stays listed, as orphans.
 	tr.RemoveRoot(cmd.Process.Pid)
 	list = tr.Snapshot()
-	if len(list) != 2 || !list[0].Orphan {
-		t.Fatalf("esperaba 2 huérfanos, got %+v", list)
+	if len(list) != 3 || !list[0].Orphan || !list[2].Orphan {
+		t.Fatalf("esperaba 3 huérfanos, got %+v", list)
 	}
 
 	if tr.Kill(1) {
@@ -87,5 +87,43 @@ func TestClipKeepsHeadAndTail(t *testing.T) {
 	c := clip(s, 30)
 	if !strings.HasPrefix(c, "aaaaaaaaaa") || !strings.HasSuffix(c, "zzzzzzzzzz") {
 		t.Fatalf("clip: %q", c)
+	}
+}
+
+func TestPrettyCmdStripsClaudeWrapper(t *testing.T) {
+	raw := `/usr/bin/bash -c source /home/u/.claude/shell-snapshots/snapshot-bash-1.sh 2>/dev/null || true && eval 'cd /p; echo '\''hola'\''; cloud-sql-proxy x --port 5432' < /dev/null && pwd -P >| /tmp/claude-0ac9-cwd`
+	if got := prettyCmd(raw); got != `cd /p; echo 'hola'; cloud-sql-proxy x --port 5432` {
+		t.Fatalf("got %q", got)
+	}
+	if got := prettyCmd("sleep 30"); got != "sleep 30" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestEndedProcessStaysForTTL(t *testing.T) {
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	tr := NewProcTracker()
+	now := time.Now()
+	tr.now = func() time.Time { return now }
+	tr.AddRoot(cmd.Process.Pid, "claude")
+	if list := tr.Snapshot(); len(list) != 1 || list[0].Ended {
+		t.Fatalf("vivo: %+v", list)
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	tr.RemoveRoot(cmd.Process.Pid)
+	list := tr.Snapshot()
+	if len(list) != 1 || !list[0].Ended || list[0].PID != cmd.Process.Pid {
+		t.Fatalf("terminado: %+v", list)
+	}
+	if tr.Kill(cmd.Process.Pid) {
+		t.Fatal("Kill aceptó un proceso terminado")
+	}
+	now = now.Add(ProcEndedTTL + time.Second)
+	if list := tr.Snapshot(); len(list) != 0 {
+		t.Fatalf("seguía tras el TTL: %+v", list)
 	}
 }

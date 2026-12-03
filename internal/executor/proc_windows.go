@@ -31,6 +31,8 @@ type procStat struct {
 }
 
 func collectDescendants(rootPid int) []int        { return nil }
+func listCLIProcesses() map[int]string            { return nil }
+func readCwd(pid int) string                      { return "" }
 func readProcStat(pid int) (procStat, bool)       { return procStat{}, false }
 func readCmdline(pid int, fallback string) string { return fallback }
 func systemUptimeTicks() (float64, bool)          { return 0, false }

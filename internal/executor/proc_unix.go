@@ -118,11 +118,7 @@ func readCmdline(pid int, fallback string) string {
 	if err != nil || len(raw) == 0 {
 		return "[" + fallback + "]"
 	}
-	cmd := strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
-	if r := []rune(cmd); len(r) > 400 {
-		cmd = string(r[:399]) + "…"
-	}
-	return cmd
+	return strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
 }
 
 func systemUptimeTicks() (float64, bool) {
@@ -146,4 +142,45 @@ func killPID(pid int) {
 	for _, p := range collectDescendants(pid) {
 		_ = syscall.Kill(p, syscall.SIGKILL)
 	}
+}
+
+// cliEngines maps the process names of the agent CLIs to their engine.
+var cliEngines = map[string]string{"claude": "claude", "agy": "agy"}
+
+// listCLIProcesses finds this user's running claude/agy CLIs by process name.
+func listCLIProcesses() map[int]string {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	uid := uint32(os.Getuid())
+	out := make(map[int]string)
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid <= 1 {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join("/proc", e.Name(), "comm"))
+		if err != nil {
+			continue
+		}
+		engine, ok := cliEngines[strings.TrimSpace(string(raw))]
+		if !ok {
+			continue
+		}
+		info, err := os.Stat(filepath.Join("/proc", e.Name()))
+		if err != nil {
+			continue
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); !ok || st.Uid != uid {
+			continue
+		}
+		out[pid] = engine
+	}
+	return out
+}
+
+func readCwd(pid int) string {
+	p, _ := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "cwd"))
+	return p
 }

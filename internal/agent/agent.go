@@ -10,6 +10,7 @@ import (
 	"agente-bot/internal/config"
 	"agente-bot/internal/executor"
 	"agente-bot/internal/models"
+	"agente-bot/internal/schedules"
 	"agente-bot/internal/state"
 )
 
@@ -51,6 +52,8 @@ type Event struct {
 	Log       *executor.ToolLog   `json:"log,omitempty"`
 	Logs      []executor.ToolLog  `json:"logs,omitempty"`
 	Processes []executor.ProcInfo `json:"processes,omitempty"`
+	Schedules []schedules.Job     `json:"schedules,omitempty"`
+	Questions []Question          `json:"questions,omitempty"`
 }
 
 type Request struct {
@@ -82,6 +85,9 @@ type Service struct {
 	logs   activityLog
 	procMu sync.RWMutex
 	procs  []executor.ProcInfo
+	scheds []schedules.Job
+	// sched is the bot's own scheduler; nil until EnableScheduler.
+	sched *scheduler
 }
 
 func New(cfg *config.Config, st *state.BotSessionState) *Service {
@@ -252,10 +258,16 @@ func (s *Service) ExecuteWithState(parentCtx context.Context, st *state.BotSessi
 
 	formattedPrompt := prompt
 	if !strings.Contains(formattedPrompt, "[Mobile:") {
-		formattedPrompt += "\n\n[Mobile: responde claro y conciso para interfaz móvil con asistente visual]"
+		formattedPrompt += "\n\n[Mobile: responde claro y conciso para interfaz móvil con asistente visual. " +
+			"Para programar algo a futuro o repetirlo cada cierto tiempo (commits, recordatorios) usa `agente-bot programar` " +
+			"(ve `agente-bot programar --help`), nunca sleep ni timers en segundo plano: mueren al reiniciar el servicio.]"
 	}
 
 	out, err := s.runner(ctx, s.cfg, st, formattedPrompt, executor.StreamCallbacks{
+		Env: []string{
+			"AGENTE_BOT_SESSION=" + req.SessionID,
+			"AGENTE_BOT_ENGINE=" + st.CurrentEngine,
+		},
 		OnState: func(stStr string) {
 			switch State(stStr) {
 			case StateThinking:
