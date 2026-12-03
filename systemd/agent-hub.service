@@ -1,0 +1,19 @@
+[Unit]
+Description=HyprAgent Hub relay (Cloudflare Quick Tunnel + Gist)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/mnt/datos/Projects/agente-bot/agente-bot --mode=hub --port=8090
+WorkingDirectory=/mnt/datos/Projects/agente-bot
+Restart=always
+RestartSec=5
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/home/paulobot
+EnvironmentFile=-/mnt/datos/Projects/agente-bot/.env
+StandardOutput=append:/home/paulobot/.local/state/agent-hub.log
+StandardError=append:/home/paulobot/.local/state/agent-hub.log
+
+[Install]
+WantedBy=default.target

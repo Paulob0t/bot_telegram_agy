@@ -1,6 +1,6 @@
 # HyprAgent (`agente-bot`): núcleo Go + app móvil para Antigravity (AGY) y Claude Code
 
-Servidor en Go que controla **Antigravity CLI (`agy`)** y **Claude Code (`claude`)** desde la app Flutter **HyprAgent** (`mobile_app/`). La app se conecta directo por Tailscale o a través de un Hub relay descubierto por Gist.
+Servidor en Go que controla **Antigravity CLI (`agy`)** y **Claude Code (`claude`)** desde la app Flutter **HyprAgent** (`mobile_app/`). La app entra por un Hub relay: lee la URL del Hub en un Gist y llega a la PC por una Quick Tunnel de Cloudflare. Los mensajes van cifrados de extremo a extremo entre la app y la PC.
 
 ---
 
@@ -12,6 +12,10 @@ Servidor en Go que controla **Antigravity CLI (`agy`)** y **Claude Code (`claude
 - **Cancelación del árbol de procesos (`/proc`)**: `/stop` mata subprocesos nietos aunque creen su propio `setsid`.
 - **Archivos desde la app**: caché 24h en `~/.cache/telegram-paulobot/uploads/`, guardado en el proyecto, `~/Downloads` u Obsidian.
 - **Cuotas de IA**: Claude Code y Antigravity con hora exacta de reinicio, en `/tokens`, Waybar y `rofi`.
+- **Panel de actividad** (botón terminal en la app): procesos del SO que lanzan `agy`/`claude` (CPU, RAM, tiempo), incluidos los que siguen vivos al terminar la tarea, con botón para matarlos; y timeline de cada herramienta con su entrada y salida, subagentes y tareas en segundo plano. Solo Linux (`/proc`).
+- **Cifrado de extremo a extremo**: con `E2E_KEY`, la app y el worker se hablan con AES-256-GCM (`internal/e2e`). El Hub y Cloudflare solo reenvían sobres que no pueden leer; el worker descarta mensajes sin cifrar, repetidos o de más de 5 min.
+- **Tunnel vigilada**: el Hub publica la URL en el Gist hasta que la tunnel responde y la reinicia si deja de responder 3 veces seguidas.
+- **Avisos de conexión**: la app notifica si la PC sale o vuelve al Hub, y si lleva 2 min sin poder conectar.
 - **Notificaciones**: los hooks Stop de AGY y Claude avisan a la app al terminar una tarea.
 
 ---
@@ -58,6 +62,8 @@ agente-bot/
 | `/tokens`, `/usage` | Cuotas de IA |
 | `/scan` | Escanea proyectos y CLIs de la PC |
 | `/stop`, `/cancel` | Detiene la tarea activa |
+| `/procs`, `/procesos` | Reenvía timeline y procesos (lo usa el panel de actividad) |
+| `/kill <pid>` | Mata un proceso lanzado por AGY o Claude; rechaza cualquier otro PID |
 
 ---
 
@@ -82,6 +88,8 @@ agente-bot/
 | :--- | :--- |
 | `MOBILE_WS_TOKEN` | Obligatoria. Token de la conexión directa y de los hooks |
 | `HUB_SECRET`, `GITHUB_GIST_TOKEN`, `GITHUB_GIST_ID` | Hub relay. `scripts/build-apk.sh` también los inyecta en el APK |
+| `E2E_KEY` | Llave del cifrado de extremo a extremo (32 bytes base64, `openssl rand -base64 32`). `scripts/build-apk.sh` la mete en el APK; cambiarla obliga a reinstalarlo |
+| `HUB_URL` | Opcional. Hub en la misma PC (`ws://127.0.0.1:8090/ws/worker?role=pc`); sin ella el worker lo busca por Gist |
 
 Los hooks se ejecutan desde `~/.local/bin` dentro de cualquier proyecto y leen `~/.config/agente-bot/.env`; `make install` crea ese enlace.
 
@@ -94,5 +102,6 @@ make test                               # go test ./...
 go build -o agente-bot ./cmd/bot        # binario del servicio
 make install                            # binario de los hooks + enlace del .env
 systemctl --user restart agent.service
-./scripts/build-apk.sh                  # APK release
+systemctl --user restart agent-hub.service  # Hub + túnel Cloudflare en la PC (systemd/agent-hub.service)
+./scripts/build-apk.sh                  # APK release, firmado con mobile_app/android/app/release.jks (key.properties)
 ```
