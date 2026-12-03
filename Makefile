@@ -20,3 +20,5 @@ install:
 	go build -o $(CURDIR)/$(BINARY_NAME) ./cmd/bot
 	mkdir -p $(HOME)/.config/agente-bot
 	ln -sf $(CURDIR)/.env $(HOME)/.config/agente-bot/.env
+	install -m 755 scripts/claude-hook-ask $(HOME)/.local/bin/claude-hook-ask
+	install -m 755 scripts/claude-hook-context $(HOME)/.local/bin/claude-hook-context

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Claude Code SessionStart hook: adds the agente-bot scheduling rule to the session.
+cd /mnt/datos/Projects/agente-bot || exit 0
+exec /home/paulobot/.local/bin/agente-bot hook session-context
