@@ -105,6 +105,7 @@ func main() {
 			log.Fatalf("✕ HUB_SECRET es requerido en modo worker")
 		}
 		ag := agent.New(cfg, st)
+		go ag.RunProcessMonitor(ctx)
 		if directURL := strings.TrimSpace(*hubURLFlag); directURL != "" {
 			if !strings.Contains(directURL, "role=") {
 				sep := "?"
@@ -126,12 +127,23 @@ func main() {
 	}
 
 	ag := agent.New(cfg, st)
+	go ag.RunProcessMonitor(ctx)
+	mobileSrv := mobile.NewServer(cfg, ag, st)
+	// The hub worker answers the phone's HTTP calls with this same server.
+	relay.SetLocalHTTP(mobileSrv.Handler(), cfg.MobileWSToken)
 	if hubSecret := strings.TrimSpace(os.Getenv("HUB_SECRET")); hubSecret != "" {
+		// HUB_URL points at a hub on this same machine, skipping the round trip
+		// through the Cloudflare tunnel that Gist discovery would take.
+		if hubURL := strings.TrimSpace(os.Getenv("HUB_URL")); hubURL != "" {
+			go relay.RunWorkerWithURL(ctx, cfg, st, ag, hubURL, hubSecret)
+			mobileSrv.Run(ctx)
+			return
+		}
 		gistToken := strings.TrimSpace(os.Getenv("GITHUB_GIST_TOKEN"))
 		gistID := strings.TrimSpace(os.Getenv("GITHUB_GIST_ID"))
 		if gistToken != "" && gistID != "" {
 			go relay.RunWorker(ctx, cfg, st, ag, hubSecret, gistToken, gistID)
 		}
 	}
-	mobile.NewServer(cfg, ag, st).Run(ctx)
+	mobileSrv.Run(ctx)
 }

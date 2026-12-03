@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"agente-bot/internal/e2e"
 )
 
 const (
@@ -28,6 +30,8 @@ type safeConn struct {
 	conn     *websocket.Conn
 	mu       sync.Mutex
 	forceCel bool
+	// box, set on the worker's side only, encrypts what goes to the phone.
+	box *e2e.Box
 }
 
 func (sc *safeConn) writeMessage(msgType int, data []byte) error {
@@ -41,6 +45,11 @@ func (sc *safeConn) writeJSON(v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
+	}
+	if sc.box != nil {
+		if b, err = sc.box.Seal(b, e2e.ToClient); err != nil {
+			return err
+		}
 	}
 	return sc.writeMessage(websocket.TextMessage, b)
 }

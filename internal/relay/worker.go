@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"agente-bot/internal/agent"
 	"agente-bot/internal/commands"
 	"agente-bot/internal/config"
+	"agente-bot/internal/e2e"
 	"agente-bot/internal/state"
 )
 
@@ -105,14 +107,24 @@ func connectAndServeWorker(ctx context.Context, cfg *config.Config, st *state.Bo
 		return err
 	}
 
-	sc := &safeConn{conn: conn}
+	box, err := loadE2EBox()
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	sc := &safeConn{conn: conn, box: box}
 	defer sc.close()
 
 	log.Printf("relay worker: conectado a %s", wsURL)
 	runKeepAlive(sc)
 
+	// A client that connects mid-run still sees the timeline and the live processes.
+	for _, ev := range ag.ConnectSnapshot() {
+		_ = sc.writeJSON(ev)
+	}
 	unsub := ag.Subscribe(func(ev agent.Event) {
-		if ev.Type == agent.EventTypeNotify || ev.Type == agent.EventTypePermission {
+		// Prompt events reach the hub through ExecuteWithState's onEvent instead.
+		if ev.Type == agent.EventTypeNotify || ev.Type == agent.EventTypePermission || ev.Type == agent.EventTypeProcesses {
 			_ = sc.writeJSON(ev)
 		}
 	})
@@ -128,6 +140,19 @@ func connectAndServeWorker(ctx context.Context, cfg *config.Config, st *state.Bo
 			return err
 		}
 		if msgType != websocket.TextMessage {
+			continue
+		}
+		if box != nil {
+			// With E2E_KEY set, only messages sealed with it are obeyed: anyone who
+			// sees HUB_SECRET in transit still cannot drive the PC.
+			if payload, err = box.Open(payload, e2e.ToWorker); err != nil {
+				log.Printf("relay worker: mensaje descartado: %v", err)
+				continue
+			}
+		}
+
+		if isHTTPRPC(payload) {
+			go func(p []byte) { _ = sc.writeJSON(serveHTTPRPC(p)) }(payload)
 			continue
 		}
 
@@ -169,6 +194,19 @@ func connectAndServeWorker(ctx context.Context, cfg *config.Config, st *state.Bo
 			})
 		}(req, sessSt)
 	}
+}
+
+// loadE2EBox reads E2E_KEY; without it the worker talks plaintext, as before.
+func loadE2EBox() (*e2e.Box, error) {
+	raw := strings.TrimSpace(os.Getenv("E2E_KEY"))
+	if raw == "" {
+		return nil, nil
+	}
+	key, err := e2e.ParseKey(raw)
+	if err != nil {
+		return nil, err
+	}
+	return e2e.New(key)
 }
 
 // chatSessions outlives each hub connection and, through its file, restarts:
