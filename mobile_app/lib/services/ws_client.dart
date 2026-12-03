@@ -12,6 +12,7 @@ import '../models/agent_event.dart';
 import 'gist_discovery_service.dart';
 import 'hub_credentials_store.dart';
 import 'chat_history_store.dart';
+import 'e2e_box.dart';
 import 'notifications.dart';
 import 'pc_http_api.dart';
 
@@ -64,6 +65,24 @@ class AgyWsClient extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   final List<ChatMessage> _notifications = [];
   final List<PermissionRequest> _pendingPermissions = [];
+  final List<ToolLogEntry> _toolLogs = [];
+
+  /// Encrypts hub traffic end to end; null when the APK was built without E2E_KEY.
+  final E2EBox? _e2e = E2EBox.fromEnvironment();
+  bool _viaHub = false;
+  String _lastHubUrl = '';
+  // Attempts left at a short delay after the Gist named a new hub URL.
+  int _fastRetries = 0;
+  // Offline alerts: hub status flips and long losses of the hub connection itself.
+  static const _offlineAlertAfter = Duration(minutes: 2);
+  Timer? _offlineAlertTimer;
+  bool _offlineAlerted = false;
+  bool _everConnected = false;
+  // Chains keep frames in order even though encryption is asynchronous.
+  Future<void> _sendChain = Future.value();
+  Future<void> _recvChain = Future.value();
+  List<ProcEntry> _processes = const [];
+  static const _toolLogKeep = 300;
   int _unreadNotifications = 0;
   String? _lastError;
   bool isAppInForeground = true;
@@ -76,7 +95,6 @@ class AgyWsClient extends ChangeNotifier {
   String _hubStatusText = '';
   String _activeWorker = '';
   bool _debugMode = false;
-  bool _forceCelHome = false;
   final List<String> _debugLogs = [];
   final List<SessionEntry> _sessions = [];
   String? _activeSessionId;
@@ -89,7 +107,7 @@ class AgyWsClient extends ChangeNotifier {
     _optionsCompleter?.completeError(Exception('cancelled'));
     final c = Completer<Map<String, dynamic>>();
     _optionsCompleter = c;
-    _socket!.add(
+    _send(
       jsonEncode({
         'text': '__options__:$cmd',
         'session_id': _activeSessionId ?? 'default',
@@ -150,11 +168,52 @@ class AgyWsClient extends ChangeNotifier {
   List<PermissionRequest> get pendingPermissions =>
       List.unmodifiable(_pendingPermissions);
 
+  /// Tool calls of AGY and Claude, oldest first.
+  List<ToolLogEntry> get toolLogs => List.unmodifiable(_toolLogs);
+
+  /// Processes AGY or Claude started on the PC, including the ones still alive after their run.
+  List<ProcEntry> get processes => _processes;
+
+  /// Asks the PC for the current timeline and processes (the activity panel calls it on open).
+  bool requestActivitySnapshot() => _sendControl('/procs');
+
+  /// Kills a process started by AGY or Claude; the PC refuses any other PID.
+  bool killProcess(int pid) => _sendControl('/kill $pid');
+
+  bool _sendControl(String text) {
+    if (!isConnected) return false;
+    try {
+      _send(
+        jsonEncode({
+          'user_id': _userId,
+          'text': text,
+          'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          'session_id': _activeSessionId ?? 'default',
+        }),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _upsertToolLog(ToolLogEntry e) {
+    final i = _toolLogs.indexWhere((l) => l.id == e.id);
+    if (i >= 0) {
+      _toolLogs[i] = _toolLogs[i].merge(e);
+      return;
+    }
+    _toolLogs.add(e);
+    if (_toolLogs.length > _toolLogKeep) {
+      _toolLogs.removeRange(0, _toolLogs.length - _toolLogKeep);
+    }
+  }
+
   /// Answers a tool approval request. Returns false when the socket is down.
   bool respondPermission(String id, bool allow) {
     if (!isConnected) return false;
     try {
-      _socket!.add(
+      _send(
         jsonEncode({
           'text': '__perm__:$id:${allow ? 'allow' : 'deny'}',
           'session_id': _activeSessionId ?? 'default',
@@ -174,7 +233,6 @@ class AgyWsClient extends ChangeNotifier {
   String get hubStatusText => _hubStatusText;
   String get activeWorker => _activeWorker;
   bool get debugMode => _debugMode;
-  bool get forceCelHome => _forceCelHome;
   List<String> get debugLogs => List.unmodifiable(_debugLogs);
 
   void setDebugMode(bool enabled) {
@@ -183,17 +241,6 @@ class AgyWsClient extends ChangeNotifier {
       _addDebugLog(
         'Debug activado (worker: ${_activeWorker.isEmpty ? "?" : _activeWorker})',
       );
-    }
-    notifyListeners();
-  }
-
-  void setForceCelHome(bool enabled) {
-    _forceCelHome = enabled;
-    _addDebugLog(enabled ? '→ Forzando Cel Home' : '→ Volviendo a PC');
-    if (isConnected) {
-      try {
-        _socket!.add(jsonEncode({'type': 'set_debug', 'enabled': enabled}));
-      } catch (_) {}
     }
     notifyListeners();
   }
@@ -359,13 +406,20 @@ class AgyWsClient extends ChangeNotifier {
           gistId: _hubCreds!.gistId,
           gistToken: _hubCreds!.gistToken,
         );
+        if (hubUrl != _lastHubUrl) {
+          // A new tunnel: retry it quickly instead of waiting out the backoff.
+          _lastHubUrl = hubUrl;
+          _fastRetries = 5;
+        }
         final clientWsUrl = GistDiscoveryService.toClientWsUrl(hubUrl);
         ws = await WebSocket.connect(
           clientWsUrl,
           headers: {'Authorization': 'Bearer ${_hubCreds!.hubSecret}'},
         ).timeout(connectTimeout);
         _hubStatusText = 'Conectado al Hub';
+        _viaHub = true;
       } else {
+        _viaHub = false;
         ws = await WebSocket.connect(
           _wsUrl,
           headers: {'Authorization': 'Bearer $_bearerToken'},
@@ -382,11 +436,17 @@ class AgyWsClient extends ChangeNotifier {
       _isConnecting = false;
       _retryAttempt = 0;
       _lastError = null;
+      _everConnected = true;
+      _offlineAlertTimer?.cancel();
+      if (_offlineAlerted) {
+        _offlineAlerted = false;
+        LocalNotifier.show('Conexión restablecida', 'HyprAgent volvió a conectar con tu PC.');
+      }
       _setCharacterState(CharacterState.idle);
       unawaited(_checkAndInstallUpdate());
 
       _subscription = ws.listen(
-        _onRawFrame,
+        _onIncoming,
         onError: (Object err) {
           _lastError = err.toString();
           _handleDisconnect();
@@ -454,7 +514,9 @@ class AgyWsClient extends ChangeNotifier {
         text.startsWith('/resume ') ||
         text.startsWith('/model ') ||
         text == '/new' ||
-        text == '/stop';
+        text == '/stop' ||
+        text == '/claude' ||
+        text == '/agy';
     if (!isControlCmd) {
       _streamingTargetSessionId = _activeSessionId;
       for (final s in _sessions) {
@@ -474,7 +536,7 @@ class AgyWsClient extends ChangeNotifier {
     });
 
     try {
-      _socket!.add(payload);
+      _send(payload);
       _addDebugLog(
         '→ send: ${text.length > 40 ? "${text.substring(0, 40)}…" : text}',
       );
@@ -499,11 +561,53 @@ class AgyWsClient extends ChangeNotifier {
       'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
     });
     try {
-      _socket!.add(payload);
+      _send(payload);
     } catch (_) {}
   }
 
-  PcHttpApi get _api => PcHttpApi(wsUrl: _wsUrl, token: _bearerToken);
+  PcHttpApi get _api => PcHttpApi(
+    wsUrl: _wsUrl,
+    token: _bearerToken,
+    hub: _viaHub ? _hubHttp : null,
+  );
+
+  final Map<String, Completer<HubHttpResponse>> _httpPending = {};
+  int _httpSeq = 0;
+
+  /// Runs an HTTP call on the PC through the hub WebSocket (sealed end to end).
+  Future<HubHttpResponse> _hubHttp({
+    required String method,
+    required String path,
+    Map<String, String>? query,
+    Map<String, String> fields = const {},
+    String? filePath,
+    required Duration timeout,
+  }) async {
+    if (!isConnected) throw const PcApiException('Sin conexión con la PC');
+    final id = 'h${DateTime.now().microsecondsSinceEpoch}_${_httpSeq++}';
+    final file = filePath == null ? null : File(filePath);
+    final completer = Completer<HubHttpResponse>();
+    _httpPending[id] = completer;
+    try {
+      _send(
+        jsonEncode({
+          'type': 'http',
+          'id': id,
+          'method': method,
+          'path': path,
+          if (query != null) 'query': query,
+          'fields': fields,
+          if (file != null) 'file_name': file.uri.pathSegments.last,
+          if (file != null) 'file_b64': base64.encode(await file.readAsBytes()),
+        }),
+      );
+      return await completer.future.timeout(timeout);
+    } on TimeoutException {
+      throw const PcApiException('La PC no respondió a tiempo');
+    } finally {
+      _httpPending.remove(id);
+    }
+  }
 
   void _reportError(String message) {
     _lastError = message;
@@ -602,6 +706,50 @@ class AgyWsClient extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Writes one JSON message, encrypted when it travels through the hub.
+  void _send(String json) {
+    final socket = _socket;
+    if (socket == null) throw StateError('socket cerrado');
+    final box = _e2e;
+    if (box == null || !_viaHub) {
+      socket.add(json);
+      return;
+    }
+    _sendChain = _sendChain.then((_) async {
+      try {
+        final sealed = await box.seal(json);
+        if (identical(_socket, socket)) socket.add(sealed);
+      } catch (err) {
+        _addDebugLog('e2e: no se pudo cifrar: $err');
+      }
+    });
+  }
+
+  /// Decrypts hub frames before handling them. Through the hub, only the hub's own
+  /// status frames may arrive in plaintext: anything else could be forged in transit.
+  void _onIncoming(dynamic raw) {
+    final box = _e2e;
+    if (raw is! String || box == null || !_viaHub) {
+      _onRawFrame(raw);
+      return;
+    }
+    if (!E2EBox.isEnvelope(raw)) {
+      if (raw.contains('"hub_status"') || raw.contains('"worker_offline"')) {
+        _onRawFrame(raw);
+      } else {
+        _addDebugLog('e2e: descartado frame sin cifrar');
+      }
+      return;
+    }
+    _recvChain = _recvChain.then((_) async {
+      try {
+        _onRawFrame(await box.open(raw));
+      } catch (err) {
+        _addDebugLog('e2e: frame descartado: $err');
+      }
+    });
+  }
+
   void _onRawFrame(dynamic raw) {
     if (raw is! String || raw.trim().isEmpty) return;
     if (raw.contains('"worker_offline"')) {
@@ -612,16 +760,30 @@ class AgyWsClient extends ChangeNotifier {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic> && decoded['type'] == 'hub_status') {
+        final prevWorker = _activeWorker;
         _activeWorker = decoded['active_worker'] as String? ?? '';
+        if (prevWorker == 'pc' && _activeWorker != 'pc') {
+          LocalNotifier.show('PC desconectada', 'El agente de la PC salió del Hub.');
+        } else if (prevWorker.isNotEmpty && prevWorker != 'pc' && _activeWorker == 'pc') {
+          LocalNotifier.show('PC conectada', 'El agente de la PC volvió al Hub.');
+        }
         _addDebugLog('← hub_status: $_activeWorker');
         if (_activeWorker == 'pc') {
           _hubStatusText = 'PC conectada';
-        } else if (_activeWorker == 'cel') {
-          _hubStatusText = 'Cel Home (respaldo)';
         } else if (_activeWorker == 'offline') {
           _hubStatusText = 'PC Desconectada / worker_offline';
         }
         notifyListeners();
+        return;
+      }
+      if (decoded is Map<String, dynamic> && decoded['type'] == 'http_result') {
+        final pending = _httpPending[decoded['id'] as String? ?? ''];
+        if (pending != null && !pending.isCompleted) {
+          pending.complete((
+            status: (decoded['status'] as num?)?.toInt() ?? 500,
+            body: base64.decode(decoded['body_b64'] as String? ?? ''),
+          ));
+        }
         return;
       }
       if (decoded is Map<String, dynamic> && decoded['type'] == 'options') {
@@ -716,6 +878,25 @@ class AgyWsClient extends ChangeNotifier {
           notifyListeners();
           break;
 
+        case AgentEventType.toolLog:
+          for (final l in ev.logs) {
+            _upsertToolLog(l);
+          }
+          notifyListeners();
+          break;
+
+        case AgentEventType.toolLogs:
+          for (final l in ev.logs) {
+            _upsertToolLog(l);
+          }
+          notifyListeners();
+          break;
+
+        case AgentEventType.processes:
+          _processes = ev.processes;
+          notifyListeners();
+          break;
+
         case AgentEventType.unknown:
           break;
       }
@@ -802,6 +983,8 @@ class AgyWsClient extends ChangeNotifier {
   }
 
   void _handleDisconnect() {
+    // The PC may have killed or ended them while offline; the next snapshot refills it.
+    _processes = const [];
     _subscription?.cancel();
     _subscription = null;
     _socket = null;
@@ -816,19 +999,38 @@ class AgyWsClient extends ChangeNotifier {
     _setCharacterState(CharacterState.sleeping);
 
     if (!_disposed && !_manualDisconnect) {
+      if (_everConnected && !_offlineAlerted && !(_offlineAlertTimer?.isActive ?? false)) {
+        _offlineAlertTimer = Timer(_offlineAlertAfter, () {
+          if (isConnected || _disposed || _manualDisconnect) return;
+          _offlineAlerted = true;
+          LocalNotifier.show('Sin conexión con la PC', 'Llevo 2 min sin poder conectar. Sigo reintentando.');
+        });
+      }
       _scheduleExponentialReconnect();
     }
   }
 
   void _scheduleExponentialReconnect() {
     _reconnectTimer?.cancel();
-    // Backoff exponencial: 1s, 2s, 4s, 8s, 16s, máx 30s
-    final expSeconds = min(maxBackoffSeconds, 1 << min(_retryAttempt, 5));
+    // Backoff exponencial: 1s, 2s, 4s, 8s, 16s, máx 30s; 2s seguidos tras una URL nueva del Hub.
+    var expSeconds = min(maxBackoffSeconds, 1 << min(_retryAttempt, 5));
+    if (_fastRetries > 0) {
+      _fastRetries--;
+      expSeconds = 2;
+    }
     _retryAttempt++;
     _reconnectTimer = Timer(Duration(seconds: expSeconds), () {
       connect();
     });
     notifyListeners();
+  }
+
+  /// Called when the app comes to the foreground: skip the pending backoff.
+  void reconnectNowIfNeeded() {
+    if (isConnected || _isConnecting || _manualDisconnect || _disposed) return;
+    _reconnectTimer?.cancel();
+    _retryAttempt = 0;
+    connect();
   }
 
   void markNotificationsRead() {
@@ -936,6 +1138,7 @@ class AgyWsClient extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _reconnectTimer?.cancel();
+    _offlineAlertTimer?.cancel();
     _subscription?.cancel();
     _socket?.close();
     super.dispose();

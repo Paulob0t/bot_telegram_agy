@@ -15,12 +15,28 @@ class PcApiException implements Exception {
 /// Result of `POST /upload`.
 typedef UploadedFile = ({String path, String fileName});
 
-/// HTTP endpoints of the PC's direct mobile server, derived from the WebSocket URL.
+/// Answer of an HTTP call relayed through the hub.
+typedef HubHttpResponse = ({int status, List<int> body});
+
+/// Sends one HTTP call to the PC as a (sealed) WebSocket message through the hub.
+typedef HubHttp =
+    Future<HubHttpResponse> Function({
+      required String method,
+      required String path,
+      Map<String, String>? query,
+      Map<String, String> fields,
+      String? filePath,
+      required Duration timeout,
+    });
+
+/// HTTP endpoints of the PC's mobile server: direct, derived from the WebSocket
+/// URL, or relayed through the hub when [hub] is set.
 class PcHttpApi {
   final String wsUrl;
   final String token;
+  final HubHttp? hub;
 
-  const PcHttpApi({required this.wsUrl, required this.token});
+  const PcHttpApi({required this.wsUrl, required this.token, this.hub});
 
   Map<String, String> get _auth => {'Authorization': 'Bearer $token'};
 
@@ -33,8 +49,23 @@ class PcHttpApi {
     );
   }
 
-  Future<Map<String, dynamic>> _getJson(Uri uri, Duration timeout) async {
-    final res = await http.get(uri, headers: _auth).timeout(timeout);
+  Map<String, dynamic> _decodeHub(HubHttpResponse res) {
+    if (res.status >= 400) throw PcApiException('HTTP ${res.status}');
+    return jsonDecode(utf8.decode(res.body)) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> _getJson(
+    String path,
+    Duration timeout, [
+    Map<String, String>? query,
+  ]) async {
+    final relay = hub;
+    if (relay != null) {
+      return _decodeHub(
+        await relay(method: 'GET', path: path, query: query, fields: const {}, timeout: timeout),
+      );
+    }
+    final res = await http.get(_uri(path, query), headers: _auth).timeout(timeout);
     if (res.statusCode != 200) throw PcApiException('HTTP ${res.statusCode}');
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
@@ -45,6 +76,18 @@ class PcHttpApi {
     Map<String, String> fields = const {},
     Duration timeout = const Duration(seconds: 30),
   }) async {
+    final relay = hub;
+    if (relay != null) {
+      return _decodeHub(
+        await relay(
+          method: 'POST',
+          path: path,
+          fields: fields,
+          filePath: filePath,
+          timeout: timeout,
+        ),
+      );
+    }
     final req = http.MultipartRequest('POST', _uri(path))
       ..headers.addAll(_auth)
       ..fields.addAll(fields)
@@ -76,21 +119,24 @@ class PcHttpApi {
   Future<Map<String, dynamic>> avatarFromPhoto(String filePath) => _postFile(
     '/avatar/from-photo',
     filePath,
-    timeout: const Duration(seconds: 40),
+    timeout: const Duration(seconds: 90),
   );
 
   /// Obsidian vault listing or note content.
   Future<Map<String, dynamic>> obsidian(String relPath) => _getJson(
-    _uri('/obsidian', relPath.isEmpty ? null : {'path': relPath}),
-    const Duration(seconds: 6),
+    '/obsidian',
+    const Duration(seconds: 10),
+    relPath.isEmpty ? null : {'path': relPath},
   );
 
   /// `{build, version, apk_exists}` of the APK the PC can serve.
   Future<Map<String, dynamic>> version() =>
-      _getJson(_uri('/version'), const Duration(seconds: 4));
+      _getJson('/version', const Duration(seconds: 6));
 
   /// Downloads the APK served by the PC into [dest].
   Future<File> downloadApk(File dest) async {
+    // 65 MB is too big for one hub message; updates still need the direct link.
+    if (hub != null) throw const PcApiException('APK solo por conexión directa');
     final res = await http
         .get(_uri('/apk'), headers: _auth)
         .timeout(const Duration(minutes: 5));

@@ -35,6 +35,9 @@ enum AgentEventType {
   error,
   agentStatus,
   permissionRequest,
+  toolLog,
+  toolLogs,
+  processes,
   unknown,
 }
 
@@ -49,9 +52,13 @@ class AgentEvent {
   final String message;
   final String sessionId;
   final AgentActivity? activity;
+  final List<ToolLogEntry> logs;
+  final List<ProcEntry> processes;
 
   const AgentEvent({
     this.activity,
+    this.logs = const [],
+    this.processes = const [],
     required this.type,
     this.state,
     this.title = '',
@@ -105,6 +112,23 @@ class AgentEvent {
           message: json['message'] as String? ?? '',
           done: json['done'] as bool? ?? false,
         );
+      case 'tool_log':
+        final log = json['log'];
+        return AgentEvent(
+          type: AgentEventType.toolLog,
+          logs: log is Map<String, dynamic> ? [ToolLogEntry.fromJson(log)] : const [],
+          sessionId: sid,
+        );
+      case 'tool_logs':
+        return AgentEvent(
+          type: AgentEventType.toolLogs,
+          logs: _list(json['logs'], ToolLogEntry.fromJson),
+        );
+      case 'processes':
+        return AgentEvent(
+          type: AgentEventType.processes,
+          processes: _list(json['processes'], ProcEntry.fromJson),
+        );
       case 'error':
         return AgentEvent(
           type: AgentEventType.error,
@@ -114,6 +138,11 @@ class AgentEvent {
       default:
         return const AgentEvent(type: AgentEventType.unknown);
     }
+  }
+
+  static List<T> _list<T>(Object? raw, T Function(Map<String, dynamic>) parse) {
+    if (raw is! List) return const [];
+    return raw.whereType<Map<String, dynamic>>().map(parse).toList();
   }
 
   factory AgentEvent.fromRawJson(String raw) {
@@ -175,4 +204,104 @@ class ChatMessage {
       timestamp: timestamp,
     );
   }
+}
+
+/// One tool call of AGY or Claude, with its result once it arrives.
+class ToolLogEntry {
+  final String id;
+  final String engine;
+  final String tool;
+  final String input;
+  final String output;
+
+  /// running, done, error or info.
+  final String status;
+
+  /// Work the CLI left running while it went on (Bash run_in_background).
+  final bool background;
+
+  /// Tool call ID of the subagent that made this call, empty for the main agent.
+  final String parent;
+  final DateTime receivedAt;
+
+  const ToolLogEntry({
+    required this.id,
+    required this.engine,
+    required this.tool,
+    required this.input,
+    required this.output,
+    required this.status,
+    required this.background,
+    required this.parent,
+    required this.receivedAt,
+  });
+
+  factory ToolLogEntry.fromJson(Map<String, dynamic> json) => ToolLogEntry(
+    id: json['id'] as String? ?? '',
+    engine: json['engine'] as String? ?? '',
+    tool: json['tool'] as String? ?? '',
+    input: json['input'] as String? ?? '',
+    output: json['output'] as String? ?? '',
+    status: json['status'] as String? ?? '',
+    background: json['background'] as bool? ?? false,
+    parent: json['parent'] as String? ?? '',
+    receivedAt: DateTime.now(),
+  );
+
+  /// Lays a later update (usually the result) over this call; empty fields keep their value.
+  ToolLogEntry merge(ToolLogEntry u) => ToolLogEntry(
+    id: id,
+    engine: u.engine.isNotEmpty ? u.engine : engine,
+    tool: u.tool.isNotEmpty ? u.tool : tool,
+    input: u.input.isNotEmpty ? u.input : input,
+    output: u.output.isNotEmpty ? u.output : output,
+    status: u.status.isNotEmpty ? u.status : status,
+    background: background || u.background,
+    parent: u.parent.isNotEmpty ? u.parent : parent,
+    receivedAt: receivedAt,
+  );
+}
+
+/// One OS process started, directly or not, by AGY or Claude on the PC.
+class ProcEntry {
+  final int pid;
+  final int ppid;
+  final String cmd;
+  final String state;
+  final double cpu;
+  final double rssMb;
+  final int elapsedSeconds;
+  final String engine;
+
+  /// The agy/claude CLI itself.
+  final bool root;
+
+  /// Still alive after the run that started it ended.
+  final bool orphan;
+
+  const ProcEntry({
+    required this.pid,
+    required this.ppid,
+    required this.cmd,
+    required this.state,
+    required this.cpu,
+    required this.rssMb,
+    required this.elapsedSeconds,
+    required this.engine,
+    required this.root,
+    required this.orphan,
+  });
+
+  factory ProcEntry.fromJson(Map<String, dynamic> json) => ProcEntry(
+    pid: (json['pid'] as num?)?.toInt() ?? 0,
+    ppid: (json['ppid'] as num?)?.toInt() ?? 0,
+    cmd: json['cmd'] as String? ?? '',
+    state: json['state'] as String? ?? '',
+    cpu: (json['cpu'] as num?)?.toDouble() ?? 0,
+    rssMb: (json['rss_mb'] as num?)?.toDouble() ?? 0,
+    elapsedSeconds: (json['elapsed'] as num?)?.toInt() ?? 0,
+    engine: json['engine'] as String? ?? '',
+    root: json['root'] as bool? ?? false,
+    orphan: json['orphan'] as bool? ?? false,
+  );
 }

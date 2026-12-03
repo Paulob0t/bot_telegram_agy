@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Compact read-only pill showing which worker node is currently active (`PC`, `Cel Home`, or `Offline`).
+/// Compact read-only pill showing whether the PC is connected to the hub.
 class WorkerStatusPill extends StatelessWidget {
   final String activeWorker;
 
@@ -10,16 +10,9 @@ class WorkerStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     if (activeWorker.isEmpty) return const SizedBox.shrink();
 
-    final color = activeWorker == 'pc'
-        ? const Color(0xFF3FB950)
-        : activeWorker == 'cel'
-            ? const Color(0xFFD29922)
-            : const Color(0xFFF85149);
-    final label = activeWorker == 'pc'
-        ? 'PC'
-        : activeWorker == 'cel'
-            ? 'Cel Home'
-            : 'Offline';
+    final online = activeWorker == 'pc';
+    final color = online ? const Color(0xFF3FB950) : const Color(0xFFF85149);
+    final label = online ? 'PC' : 'PC offline';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

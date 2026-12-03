@@ -61,21 +61,6 @@ class CommandsDrawer extends StatelessWidget {
             SwitchListTile(
               dense: true,
               secondary: const Icon(
-                Icons.smartphone_rounded,
-                color: Color(0xFF3FB950),
-                size: 20,
-              ),
-              title: const Text(
-                'Conexión Cel Home',
-                style: TextStyle(color: Color(0xFFE6EDF3), fontSize: 14),
-              ),
-              value: client.forceCelHome,
-              activeThumbColor: const Color(0xFF3FB950),
-              onChanged: (v) => client.setForceCelHome(v),
-            ),
-            SwitchListTile(
-              dense: true,
-              secondary: const Icon(
                 Icons.bug_report_outlined,
                 color: Color(0xFFD29922),
                 size: 20,
@@ -88,6 +73,7 @@ class CommandsDrawer extends StatelessWidget {
               activeThumbColor: const Color(0xFFD29922),
               onChanged: (v) => client.setDebugMode(v),
             ),
+            _EngineSwitch(client: client),
             const Divider(color: Color(0xFF21262D), height: 1),
             Expanded(
               child: ListView(
@@ -283,6 +269,81 @@ class CommandsDrawer extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Gemini (AGY) / Claude switch for the active chat. It reads the chat's engine
+/// from the PC when the drawer opens and sends /agy or /claude on change.
+class _EngineSwitch extends StatefulWidget {
+  final AgyWsClient client;
+  const _EngineSwitch({required this.client});
+
+  @override
+  State<_EngineSwitch> createState() => _EngineSwitchState();
+}
+
+class _EngineSwitchState extends State<_EngineSwitch> {
+  String? _engine;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.client.fetchOptionsOverWs('/model').then((data) {
+      if (!mounted) return;
+      setState(() {
+        _failed = data == null;
+        _engine = data?['engine'] as String?;
+      });
+    });
+  }
+
+  void _select(String engine) {
+    if (engine == _engine) return;
+    if (widget.client.sendPrompt('/$engine')) setState(() => _engine = engine);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      child: Row(
+        children: [
+          const Icon(Icons.swap_horiz, color: Color(0xFF8B949E), size: 20),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Text('Motor', style: TextStyle(color: Color(0xFFE6EDF3), fontSize: 14)),
+          ),
+          if (_failed)
+            const Text('Sin conexión', style: TextStyle(color: Color(0xFF6E7681), fontSize: 12))
+          else if (_engine == null)
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF8B949E)),
+            )
+          else
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: const Color(0xFF8B949E),
+                selectedForegroundColor: const Color(0xFF0D1117),
+                selectedBackgroundColor: _engine == 'claude'
+                    ? const Color(0xFFD97757)
+                    : const Color(0xFF58A6FF),
+                side: const BorderSide(color: Color(0xFF30363D)),
+              ),
+              segments: const [
+                ButtonSegment(value: 'agy', label: Text('Gemini')),
+                ButtonSegment(value: 'claude', label: Text('Claude')),
+              ],
+              selected: {_engine!},
+              onSelectionChanged: (sel) => _select(sel.first),
+            ),
+        ],
       ),
     );
   }

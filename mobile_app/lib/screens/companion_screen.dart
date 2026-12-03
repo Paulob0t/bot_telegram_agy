@@ -10,6 +10,7 @@ import '../models/agent_event.dart';
 import '../services/ws_client.dart';
 import '../features/avatar3d/controllers/avatar_prefs_controller.dart';
 import '../features/avatar3d/widgets/avatar_customizer_sheet.dart';
+import '../features/activity/activity_sheet.dart';
 import '../features/chat/file_actions_sheet.dart';
 import '../features/notifications/notifications_sheet.dart';
 import '../features/sessions/option_picker_sheet.dart';
@@ -129,6 +130,7 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     widget.client.isAppInForeground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.resumed) widget.client.reconnectNowIfNeeded();
   }
 
   void _onTextChanged() {
@@ -371,17 +373,24 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                   ),
                   Align(
                     alignment: Alignment.topRight,
-                    child: IconButton(
-                      tooltip: 'Buzón de notificaciones',
-                      onPressed: _openNotificationsInbox,
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFF1A1D21),
-                      ),
-                      icon: Badge(
-                        isLabelVisible: widget.client.unreadNotifications > 0,
-                        label: Text('${widget.client.unreadNotifications}'),
-                        child: const Icon(Icons.inbox_rounded, color: Color(0xFFE6EDF3), size: 20),
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Buzón de notificaciones',
+                          onPressed: _openNotificationsInbox,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF1A1D21),
+                          ),
+                          icon: Badge(
+                            isLabelVisible: widget.client.unreadNotifications > 0,
+                            label: Text('${widget.client.unreadNotifications}'),
+                            child: const Icon(Icons.inbox_rounded, color: Color(0xFFE6EDF3), size: 20),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _ActivityButton(client: widget.client),
+                      ],
                     ),
                   ),
                 ],
@@ -905,4 +914,43 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
   }
 
   void _openAvatarCustomizer() => showAvatarCustomizerSheet(context, _prefs, widget.client);
+}
+
+/// Opens the activity panel; the badge counts the processes AGY/Claude have running.
+class _ActivityButton extends StatelessWidget {
+  final AgyWsClient client;
+  const _ActivityButton({required this.client});
+
+  @override
+  Widget build(BuildContext context) {
+    final count = client.processes.length;
+    final orphans = client.processes.any((p) => p.orphan);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          tooltip: 'Procesos y herramientas',
+          onPressed: () => showActivitySheet(context, client),
+          style: IconButton.styleFrom(backgroundColor: const Color(0xFF1A1D21)),
+          icon: const Icon(Icons.terminal, color: Color(0xFFE6EDF3), size: 20),
+        ),
+        if (count > 0)
+          Positioned(
+            right: 2,
+            top: 2,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: orphans ? const Color(0xFFD29922) : const Color(0xFF3FB950),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '$count',
+                style: const TextStyle(color: Colors.black, fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
