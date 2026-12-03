@@ -4,6 +4,7 @@ package commands
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"agente-bot/internal/agent"
@@ -84,26 +85,55 @@ func Handle(e Env, text string) bool {
 		}()
 	case "/scan":
 		e.reply(FormatScan(Scan(e.Cfg, e.Session)))
+	case "/kill":
+		e.kill(arg)
+	case "/procs", "/procesos":
+		// Sent by the process panel when it opens: through the hub, a phone that
+		// connects after the worker misses the worker's connect snapshot.
+		_ = e.Send(e.Agent.RecentToolLogs())
+		_ = e.Send(e.Agent.ProcessSnapshot())
 	default:
 		return false
 	}
 	return true
 }
 
+// kill ends one process started by agy/claude, chosen from the process panel.
+func (e Env) kill(arg string) {
+	pid, err := strconv.Atoi(strings.TrimSpace(arg))
+	if err != nil || pid <= 1 {
+		e.fail("Indica el PID: /kill <pid>")
+		return
+	}
+	if !e.Agent.KillProcess(pid) {
+		e.fail(fmt.Sprintf("PID %d no es un proceso de AGY ni de Claude", pid))
+		return
+	}
+	e.reply(fmt.Sprintf("Proceso %d terminado.", pid))
+}
+
 func (e Env) status() {
 	effDisp, _, ctxWin := models.GetEffectiveModelInfo(e.Cfg, e.Session)
 	e.reply(fmt.Sprintf(
 		"◆ Motor: %s\n• Modelo: %s (%s · %dk ctx)\n• Proyecto:\n%s",
-		e.Session.CurrentEngine, effDisp, strings.ToUpper(e.Session.CurrentEffort), ctxWin/1000,
+		e.Session.CurrentEngine, effDisp, strings.ToUpper(e.effort()), ctxWin/1000,
 		projects.FormatActiveCWDSummary(e.Session.CurrentCWD),
 	))
+}
+
+// effort is what the next run uses: Claude is pinned to low.
+func (e Env) effort() string {
+	if e.Session.CurrentEngine == "claude" {
+		return models.ClaudeEffort
+	}
+	return e.Session.CurrentEffort
 }
 
 func (e Env) setEngine(engine string) {
 	e.Session.CurrentEngine = engine
 	_ = e.Session.Save()
 	if engine == "claude" {
-		e.reply("Motor cambiado a Claude Code.")
+		e.reply("Motor cambiado a Claude Code (esfuerzo low).")
 		return
 	}
 	e.reply("Motor cambiado a Antigravity (AGY).")
@@ -129,7 +159,12 @@ func (e Env) setModel(id string) {
 		e.fail("Indica el modelo: /model <id>")
 		return
 	}
-	e.Session.CurrentModel = id
+	// Each engine keeps its own model, so switching back and forth keeps both choices.
+	if e.Session.CurrentEngine == "claude" {
+		e.Session.ClaudeModel = id
+	} else {
+		e.Session.CurrentModel = id
+	}
 	_ = e.Session.Save()
 	effDisp, _, _ := models.GetEffectiveModelInfo(e.Cfg, e.Session)
 	e.reply("Modelo cambiado a " + effDisp)

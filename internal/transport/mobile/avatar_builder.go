@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"agente-bot/internal/models"
 	"agente-bot/internal/uploads"
 )
 
@@ -151,7 +152,7 @@ func (s *Server) handleAvatarFromPhoto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) extractVariantsWithGemini(parentCtx context.Context, photoPath string) []AvatarTraits {
-	ctx, cancel := context.WithTimeout(parentCtx, 35*time.Second)
+	ctx, cancel := context.WithTimeout(parentCtx, 75*time.Second) // medium is slower than low
 	defer cancel()
 
 	prompt := fmt.Sprintf(
@@ -167,7 +168,7 @@ func (s *Server) extractVariantsWithGemini(parentCtx context.Context, photoPath 
 		ctx,
 		bin,
 		"-p", prompt,
-		"--model", "gemini-4-hydrogen-low",
+		"--model", models.DefaultBotModelID,
 		"--dangerously-skip-permissions",
 	)
 	cmd.Dir = s.cfg.HomeDir

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"agente-bot/internal/agent"
 	"agente-bot/internal/commands"
 	"agente-bot/internal/config"
@@ -307,7 +309,7 @@ func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apkFilePath() string {
-	return filepath.Join("/mnt/datos/Projects/agente-bot/mobile_app/build/app/outputs/flutter-apk/app-release.apk")
+	return filepath.Join(s.cfg.ProjectRoot, "mobile_app", "build", "app", "outputs", "flutter-apk", "app-release.apk")
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
@@ -317,7 +319,7 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	verStr := "1.0.0+1"
 	buildNum := 1
-	if raw, err := os.ReadFile("/mnt/datos/Projects/agente-bot/mobile_app/pubspec.yaml"); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(s.cfg.ProjectRoot, "mobile_app", "pubspec.yaml")); err == nil {
 		for _, line := range strings.Split(string(raw), "\n") {
 			line = strings.TrimSpace(line)
 			if strings.HasPrefix(line, "version:") {
@@ -375,6 +377,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		State: s.agent.CurrentState(),
 	})
 
+	// A client that connects mid-run still sees the timeline and the live processes.
+	for _, ev := range s.agent.ConnectSnapshot() {
+		_ = ws.WriteJSON(ev)
+	}
+
 	// 2. Suscribir este cliente móvil a todos los cambios de estado y chunks del agente
 	unsub := s.agent.Subscribe(func(ev agent.Event) {
 		_ = ws.WriteJSON(ev)
@@ -390,7 +397,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			case <-connCtx.Done():
 				return
 			case <-ticker.C:
-				if err := ws.WriteFrame(opPing, []byte("ping")); err != nil {
+				if err := ws.writeControl(websocket.PingMessage, []byte("ping")); err != nil {
 					_ = ws.Close()
 					return
 				}
@@ -398,30 +405,22 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	// 4. Loop de lectura con deadline renovado en cada frame o Pong
-	var msgBuf []byte
+	// 4. Loop de lectura con deadline renovado en cada mensaje, Ping o Pong.
+	// gorilla answers Close and reassembles fragmented messages itself.
+	extend := func() { _ = ws.conn.SetReadDeadline(time.Now().Add(pongWait)) }
+	ws.conn.SetPongHandler(func(string) error { extend(); return nil })
+	ws.conn.SetPingHandler(func(data string) error {
+		extend()
+		return ws.writeControl(websocket.PongMessage, []byte(data))
+	})
 	for {
-		_ = ws.SetReadDeadline(time.Now().Add(pongWait))
-		opcode, payload, err := ws.ReadFrame()
+		extend()
+		msgType, payload, err := ws.conn.ReadMessage()
 		if err != nil {
 			return
 		}
-
-		switch opcode {
-		case opClose:
-			_ = ws.WriteFrame(opClose, nil)
-			return
-		case opPing:
-			_ = ws.WriteFrame(opPong, payload)
-		case opPong:
-		case opText, opContinuation:
-			if opcode == opText {
-				msgBuf = payload
-			} else {
-				msgBuf = append(msgBuf, payload...)
-			}
-			s.processClientMessage(connCtx, ws, msgBuf)
-			msgBuf = nil
+		if msgType == websocket.TextMessage {
+			s.processClientMessage(connCtx, ws, payload)
 		}
 	}
 }

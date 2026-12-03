@@ -54,7 +54,7 @@ func BuildOptions(cfg *config.Config, st *state.BotSessionState) map[string]any 
 		"engine":       st.CurrentEngine,
 		"active_model": activeModID,
 		"active_cwd":   st.CurrentCWD,
-		"models":       models.GetCatalog(cfg),
+		"models":       models.CatalogFor(cfg, st),
 		"projects":     projList,
 		"chats":        chatList,
 	}

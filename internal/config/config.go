@@ -13,6 +13,8 @@ import (
 )
 
 type Config struct {
+	// ProjectRoot is this repository: where the service runs and builds the APK.
+	ProjectRoot            string
 	MobileWSAddr           string
 	MobileWSToken          string
 	HomeDir                string
@@ -52,6 +54,7 @@ func Load(projectRoot string) (*Config, error) {
 	baseCLIDir := filepath.Join(homeDir, ".gemini", "antigravity-cli")
 
 	return &Config{
+		ProjectRoot:            envOr("AGENTE_BOT_ROOT", projectRoot),
 		MobileWSAddr:           envOr("MOBILE_WS_ADDR", ""),
 		MobileWSToken:          mobileToken,
 		HomeDir:                homeDir,
