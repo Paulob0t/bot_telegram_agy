@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,6 +18,7 @@ import (
 	"agente-bot/internal/config"
 	"agente-bot/internal/hooks"
 	"agente-bot/internal/relay"
+	"agente-bot/internal/schedules"
 	"agente-bot/internal/state"
 	"agente-bot/internal/tokens"
 	"agente-bot/internal/transport/mobile"
@@ -61,7 +63,7 @@ func main() {
 
 	st := state.New(cfg)
 
-	// Subcomandos CLI: dialog, stats, hook agy|claude|claude-perm, notify, mobile-info
+	// Subcomandos CLI: dialog, stats, hook agy|claude|claude-perm|claude-ask, notify, mobile-info
 	if args := flag.Args(); len(args) > 0 {
 		switch args[0] {
 		case "dialog", "token-dialog":
@@ -80,7 +82,9 @@ func main() {
 			fmt.Println(string(raw))
 			return
 		case "hook":
-			if len(args) > 1 && args[1] == "claude-perm" {
+			if len(args) > 1 && args[1] == "claude-ask" {
+				hooks.RunClaudeQuestionHook(cfg, st)
+			} else if len(args) > 1 && args[1] == "claude-perm" {
 				hooks.RunClaudePermissionHook(cfg, st)
 			} else if len(args) > 1 && args[1] == "claude" {
 				hooks.RunClaudeHook(cfg, st)
@@ -90,6 +94,8 @@ func main() {
 			return
 		case "notify":
 			os.Exit(hooks.RunNotifyCLI(cfg, st, args[1:]))
+		case "programar", "schedule":
+			os.Exit(schedules.RunCLI(cfg.LocalMobileURL(), cfg.MobileWSToken, args[1:], os.Stdout, os.Stderr))
 		case "mobile-info":
 			fmt.Println(mobile.FormatConnectionInfo(cfg))
 			return
@@ -105,6 +111,7 @@ func main() {
 			log.Fatalf("✕ HUB_SECRET es requerido en modo worker")
 		}
 		ag := agent.New(cfg, st)
+		startScheduler(ctx, cfg, st, ag)
 		go ag.RunProcessMonitor(ctx)
 		if directURL := strings.TrimSpace(*hubURLFlag); directURL != "" {
 			if !strings.Contains(directURL, "role=") {
@@ -127,6 +134,7 @@ func main() {
 	}
 
 	ag := agent.New(cfg, st)
+	startScheduler(ctx, cfg, st, ag)
 	go ag.RunProcessMonitor(ctx)
 	mobileSrv := mobile.NewServer(cfg, ag, st)
 	// The hub worker answers the phone's HTTP calls with this same server.
@@ -146,4 +154,13 @@ func main() {
 		}
 	}
 	mobileSrv.Run(ctx)
+}
+
+// startScheduler runs the tasks scheduled with "agente-bot programar"; they are
+// kept on disk, so they survive restarts of this service.
+func startScheduler(ctx context.Context, cfg *config.Config, st *state.BotSessionState, ag *agent.Service) {
+	ag.EnableScheduler(filepath.Join(cfg.BaseCLIDir, "scheduled_jobs.json"), func(sid string) *state.BotSessionState {
+		return relay.ChatState(st, sid)
+	})
+	go ag.RunScheduler(ctx)
 }

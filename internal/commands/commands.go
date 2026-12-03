@@ -44,6 +44,9 @@ func (e Env) fail(msg string) {
 // Anything else is a prompt for the agent.
 func Handle(e Env, text string) bool {
 	text = strings.TrimSpace(text)
+	if e.Agent.HandleQuestionCommand(text) {
+		return true
+	}
 	if e.Agent.HandlePermissionCommand(text) {
 		return true
 	}
@@ -64,6 +67,10 @@ func Handle(e Env, text string) bool {
 		e.Agent.CancelActive()
 	case "/approvals", "/aprobaciones":
 		e.reply(agent.ApprovalsToggleReply(e.Global.ToggleFeature("mobile_approvals")))
+	case "/programadas":
+		e.schedulesCmd(arg)
+	case "/preguntas", "/questions":
+		e.reply(agent.QuestionsToggleReply(e.Global.ToggleFeature("mobile_questions")))
 	case "/status", "/start":
 		e.status()
 	case "/agy", "/claude":
@@ -92,6 +99,10 @@ func Handle(e Env, text string) bool {
 		// connects after the worker misses the worker's connect snapshot.
 		_ = e.Send(e.Agent.RecentToolLogs())
 		_ = e.Send(e.Agent.ProcessSnapshot())
+		_ = e.Send(e.Agent.ScheduleSnapshot())
+		for _, ev := range e.Agent.PendingQuestions() {
+			_ = e.Send(ev)
+		}
 	default:
 		return false
 	}
@@ -215,4 +226,18 @@ func findProject(cfg *config.Config, target string) (projects.Project, bool) {
 		}
 	}
 	return projects.Project{}, false
+}
+
+// schedulesCmd handles "/programadas cancelar <id>" from the activity panel.
+func (e Env) schedulesCmd(arg string) {
+	fields := strings.Fields(arg)
+	if len(fields) == 2 && (fields[0] == "cancelar" || fields[0] == "cancel") {
+		if e.Agent.CancelJob(fields[1]) {
+			e.reply("Tarea programada " + fields[1] + " cancelada.")
+		} else {
+			e.reply("No encontré la tarea " + fields[1] + " o ya había terminado.")
+		}
+		return
+	}
+	_ = e.Send(e.Agent.ScheduleSnapshot())
 }

@@ -73,6 +73,9 @@ func defaultFeatures(cfg *config.Config) map[string]bool {
 		"notify_desktop": true,
 		// Off by default: when on, risky Claude tool calls block until the phone answers.
 		"mobile_approvals": false,
+		// On by default: a question of a Claude session of the PC (AskUserQuestion)
+		// also reaches the phone, which can answer it.
+		"mobile_questions": true,
 	}
 }
 
