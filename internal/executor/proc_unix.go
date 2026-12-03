@@ -70,3 +70,80 @@ func killProcessTree(cmd *exec.Cmd) {
 	}
 	_ = cmd.Process.Kill()
 }
+
+// clockTicks is USER_HZ, the unit of /proc/<pid>/stat times; 100 on Linux.
+const clockTicks = 100
+
+type procStat struct {
+	ppid     int
+	comm     string
+	state    string
+	cpuTicks uint64
+	start    uint64
+	rssMB    float64
+}
+
+func readProcStat(pid int) (procStat, bool) {
+	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return procStat{}, false
+	}
+	s := string(raw)
+	// comm sits between parentheses and may itself contain spaces or ')'.
+	open, end := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
+	if open < 0 || end < open {
+		return procStat{}, false
+	}
+	f := strings.Fields(s[end+1:])
+	if len(f) < 22 {
+		return procStat{}, false
+	}
+	num := func(i int) uint64 {
+		n, _ := strconv.ParseUint(f[i], 10, 64)
+		return n
+	}
+	ppid, _ := strconv.Atoi(f[1])
+	return procStat{
+		ppid:     ppid,
+		comm:     s[open+1 : end],
+		state:    f[0],
+		cpuTicks: num(11) + num(12),
+		start:    num(19),
+		rssMB:    float64(num(21)*uint64(os.Getpagesize())) / (1 << 20),
+	}, true
+}
+
+func readCmdline(pid int, fallback string) string {
+	raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline"))
+	if err != nil || len(raw) == 0 {
+		return "[" + fallback + "]"
+	}
+	cmd := strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
+	if r := []rune(cmd); len(r) > 400 {
+		cmd = string(r[:399]) + "…"
+	}
+	return cmd
+}
+
+func systemUptimeTicks() (float64, bool) {
+	raw, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0, false
+	}
+	f := strings.Fields(string(raw))
+	if len(f) == 0 {
+		return 0, false
+	}
+	secs, err := strconv.ParseFloat(f[0], 64)
+	if err != nil {
+		return 0, false
+	}
+	return secs * clockTicks, true
+}
+
+// killPID ends pid and everything below it, leaves first.
+func killPID(pid int) {
+	for _, p := range collectDescendants(pid) {
+		_ = syscall.Kill(p, syscall.SIGKILL)
+	}
+}

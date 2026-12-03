@@ -47,7 +47,7 @@ func New(cfg *config.Config) *BotSessionState {
 		CurrentEngine:            "agy",
 		CurrentConversationTitle: "▸ Continuar último chat (-c)",
 		ClaudeSessionTitle:       "▸ Último chat Claude (-c)",
-		CurrentModel:             "gemini-4-hydrogen-low",
+		CurrentModel:             "gemini-4-hydrogen-medium",
 		CurrentEffort:            "low",
 		CurrentCWD:               cfg.HomeDir,
 		ConversationCWDMap:       make(map[string]string),
@@ -95,7 +95,7 @@ func (s *BotSessionState) loadState() {
 	}
 	s.CurrentModel = strings.TrimSpace(loaded.CurrentModel)
 	if s.CurrentModel == "" {
-		s.CurrentModel = "gemini-4-hydrogen-low"
+		s.CurrentModel = "gemini-4-hydrogen-medium"
 	}
 	if loaded.CurrentCWD != "" {
 		if info, err := os.Stat(loaded.CurrentCWD); err == nil && info.IsDir() {

@@ -13,6 +13,7 @@ import (
 
 	"agente-bot/internal/chats"
 	"agente-bot/internal/config"
+	"agente-bot/internal/models"
 	"agente-bot/internal/state"
 )
 
@@ -21,6 +22,8 @@ type StreamCallbacks struct {
 	OnChunk func(text, toolStatus string, done bool)
 	// OnActivity reports granular tool activity (CODING_EDIT, EXECUTING, ...).
 	OnActivity func(a Activity)
+	// OnToolLog reports each tool call and, later under the same ID, its result.
+	OnToolLog func(l ToolLog)
 }
 
 // RunPrompt mantiene compatibilidad hacia atrás con callbacks simples de texto parcial.
@@ -112,13 +115,8 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 		if st.ClaudeModel != "" {
 			args = append(args, "--model", st.ClaudeModel)
 		}
-		if st.CurrentEffort != "" {
-			eff := st.CurrentEffort
-			if eff != "low" && eff != "medium" && eff != "high" {
-				eff = "high"
-			}
-			args = append(args, "--effort", eff)
-		}
+		// Every Claude model runs at low effort, whatever the shared effort says.
+		args = append(args, "--effort", models.ClaudeEffort)
 		if st.ClaudeSessionID == "" || st.ClaudeSessionID == "LATEST" {
 			args = append(args, "-c")
 		} else if st.ClaudeSessionID != "NEW" {
@@ -134,7 +132,7 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 		}
 		activeModel := st.CurrentModel
 		if activeModel == "" || activeModel == "DEFAULT" {
-			activeModel = "gemini-4-hydrogen-low"
+			activeModel = models.DefaultBotModelID
 		}
 		args = append(args, "--model", activeModel)
 		lowMod := strings.ToLower(activeModel)
@@ -189,10 +187,34 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 		return "", fmt.Errorf("error iniciando %s: %w", bin, err)
 	}
 	emitState("thinking")
+	engine := "agy"
+	if isClaude {
+		engine = "claude"
+	}
+	Procs.AddRoot(cmd.Process.Pid, engine)
+	defer Procs.RemoveRoot(cmd.Process.Pid)
+
+	// The transcript watcher logs from its own goroutine.
+	var logMu sync.Mutex
+	logSeq := 0
+	lastStepInput := ""
+	emitLog := func(l ToolLog) {
+		if cb.OnToolLog == nil {
+			return
+		}
+		logMu.Lock()
+		if l.ID == "" {
+			logSeq++
+			l.ID = fmt.Sprintf("%s-%d-%d", engine, cmd.Process.Pid, logSeq)
+		}
+		logMu.Unlock()
+		l.Engine = engine
+		cb.OnToolLog(l)
+	}
 
 	doneCh := make(chan struct{})
 	if !isClaude {
-		go watchAgyTranscript(doneCh, cfg, usedConvID, emitActivity)
+		go watchAgyTranscript(doneCh, cfg, usedConvID, emitActivity, emitLog)
 	}
 	go func() {
 		select {
@@ -270,6 +292,11 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 				}
 				if act, ok := classifyAgyStep(step); ok {
 					emitActivity(act)
+					// step_update repeats while a step streams: log each command or file once.
+					if l, ok := agyStepLog(act); ok && l.Input != lastStepInput {
+						lastStepInput = l.Input
+						emitLog(l)
+					}
 				}
 				if ts := extractStepToolStatus(step); ts != "" {
 					toolStatus = ts
@@ -297,6 +324,7 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 							tname, _ := blk["name"].(string)
 							if tname != "" {
 								input, _ := blk["input"].(map[string]any)
+								emitLog(claudeToolUseLog(blk, tname, input, ev))
 								act := classifyClaudeTool(tname, input)
 								toolStatus = act.Label
 								emitActivity(act)
@@ -312,6 +340,14 @@ func RunPromptWithEvents(ctx context.Context, cfg *config.Config, st *state.BotS
 						emitActivity(Activity{State: ActivityWrappingUp, Label: "Casi listo · redactando respuesta"})
 					}
 				}
+			}
+		case "user":
+			for _, l := range claudeToolResultLogs(ev) {
+				emitLog(l)
+			}
+		case "system":
+			if l, ok := claudeSystemLog(ev); ok {
+				emitLog(l)
 			}
 		case "result":
 			switch res := ev["result"].(type) {

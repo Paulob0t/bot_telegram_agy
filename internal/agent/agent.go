@@ -9,6 +9,7 @@ import (
 
 	"agente-bot/internal/config"
 	"agente-bot/internal/executor"
+	"agente-bot/internal/models"
 	"agente-bot/internal/state"
 )
 
@@ -46,6 +47,10 @@ type Event struct {
 	Detail     string    `json:"detail,omitempty"`
 	Engine     string    `json:"engine,omitempty"`
 	SessionID  string    `json:"session_id,omitempty"`
+
+	Log       *executor.ToolLog   `json:"log,omitempty"`
+	Logs      []executor.ToolLog  `json:"logs,omitempty"`
+	Processes []executor.ProcInfo `json:"processes,omitempty"`
 }
 
 type Request struct {
@@ -73,6 +78,10 @@ type Service struct {
 	subMu       sync.RWMutex
 	nextSubID   int
 	subscribers map[int]func(Event)
+
+	logs   activityLog
+	procMu sync.RWMutex
+	procs  []executor.ProcInfo
 }
 
 func New(cfg *config.Config, st *state.BotSessionState) *Service {
@@ -260,13 +269,16 @@ func (s *Service) ExecuteWithState(parentCtx context.Context, st *state.BotSessi
 		OnActivity: func(a executor.Activity) {
 			s.emitActivity(a, onEvent)
 		},
+		OnToolLog: func(l executor.ToolLog) {
+			s.emitToolLog(l, onEvent)
+		},
 		OnChunk: func(text, toolStatus string, done bool) {
 			finalText := text
 			if done && req.Source == "mobile" && finalText != "" {
 				elapsed := time.Since(startedAt).Round(100 * time.Millisecond)
 				mod := st.CurrentModel
 				if mod == "" {
-					mod = "gemini-4-hydrogen-low"
+					mod = models.DefaultBotModelID
 				}
 				finalText = fmt.Sprintf("%s\n\n— %s · %s · %s", finalText, elapsed, st.GetCWDShortName(st.CurrentCWD), mod)
 			}

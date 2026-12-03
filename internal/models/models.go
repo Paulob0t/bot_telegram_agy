@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	DefaultBotModelID   = "gemini-4-hydrogen-low"
-	DefaultBotModelName = "Gemini 4 Hydrogen (Low)"
+	DefaultBotModelID   = "gemini-4-hydrogen-medium"
+	DefaultBotModelName = "Gemini 4 Hydrogen (Medium)"
 )
 
 type ModelInfo struct {
@@ -52,10 +52,15 @@ var DefaultCatalog = []ModelInfo{
 	{ID: "gpt-oss-120b-medium", Name: "GPT-OSS 120B (Medium)", Icon: "🤖"},
 }
 
+// ClaudeEffort is the --effort every Claude run uses.
+const ClaudeEffort = "low"
+
+// ClaudeCatalog uses the CLI aliases, which always point at the latest model of each family.
 var ClaudeCatalog = []ModelInfo{
-	{ID: "sonnet", Name: "Claude Sonnet 4.6 (Balanceado)", Icon: "🎯"},
-	{ID: "opus", Name: "Claude Opus 4.6 (Máxima inteligencia)", Icon: "👑"},
-	{ID: "haiku", Name: "Claude Haiku 4.5 (Ultraligero)", Icon: "⚡"},
+	{ID: "opus", Name: "Claude Opus (Opus 5.5 · máxima inteligencia · low)", Icon: "👑"},
+	{ID: "sonnet", Name: "Claude Sonnet (Sonnet 5.5 · balanceado · low)", Icon: "🎯"},
+	{ID: "fable", Name: "Claude Fable (Fable 5.2 · low)", Icon: "📖"},
+	{ID: "haiku", Name: "Claude Haiku (Haiku 5.5 · ultraligero · low)", Icon: "⚡"},
 }
 
 var (
@@ -214,6 +219,14 @@ func GetClaudeDefaultModel(cfg *config.Config) string {
 		}
 	}
 	return "sonnet"
+}
+
+// CatalogFor lists the models the picker offers for the session's engine.
+func CatalogFor(cfg *config.Config, st *state.BotSessionState) []ModelInfo {
+	if st.CurrentEngine == "claude" {
+		return ClaudeCatalog
+	}
+	return GetCatalog(cfg)
 }
 
 // GetEffectiveModelInfo retorna (nombre_amigable, id_efectivo, ventana_contexto) según el motor y modelo actual.

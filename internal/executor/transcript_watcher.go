@@ -14,7 +14,7 @@ import (
 
 // watchAgyTranscript tails the local AGY `transcript.jsonl` file (0 extra tokens, identical to Ctrl+O)
 // and emits live Activity updates while the CLI subprocess is running.
-func watchAgyTranscript(done <-chan struct{}, cfg *config.Config, convID string, emit func(Activity)) {
+func watchAgyTranscript(done <-chan struct{}, cfg *config.Config, convID string, emit func(Activity), emitLog func(ToolLog)) {
 	brainDir := filepath.Join(cfg.HomeDir, ".gemini", "antigravity-cli", "brain")
 	resolveLogFile := func() string {
 		if convID != "" && convID != "NEW" && convID != "LATEST" {
@@ -96,6 +96,9 @@ func watchAgyTranscript(done <-chan struct{}, cfg *config.Config, convID string,
 				status, _ := row["status"].(string)
 				if act, ok := classifyAgyTranscriptLine(content, stepType, status); ok {
 					emit(act)
+				}
+				if l, ok := agyTranscriptLog(row); ok {
+					emitLog(l)
 				}
 			}
 			offset = st.Size()
