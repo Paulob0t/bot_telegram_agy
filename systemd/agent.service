@@ -1,5 +1,5 @@
 [Unit]
-Description=HyprAgent — AGY & Claude Core (Tailscale WebSocket & Bot)
+Description=HyprAgent — worker de la app: corre AGY y Claude y se conecta al hub
 After=network-online.target
 Wants=network-online.target
 
@@ -15,8 +15,8 @@ OOMPolicy=continue
 Environment=PATH=/home/paulobot/.local/bin:/home/paulobot/.gemini/antigravity-cli/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin
 Environment=HOME=/home/paulobot
 EnvironmentFile=-/mnt/datos/Projects/agente-bot/.env
-StandardOutput=append:/home/paulobot/.local/state/telegram-bot.log
-StandardError=append:/home/paulobot/.local/state/telegram-bot.log
+StandardOutput=append:/home/paulobot/.local/state/agente-bot.log
+StandardError=append:/home/paulobot/.local/state/agente-bot.log
 
 [Install]
 WantedBy=default.target

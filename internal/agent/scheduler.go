@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,7 @@ type scheduler struct {
 	listMu  sync.Mutex
 	scanner *schedules.Scanner
 	lastSig string
+	sleeps  sleepTracker
 }
 
 // EnableScheduler turns on the bot's own scheduler (agente-bot programar),
@@ -63,9 +65,18 @@ func (s *Service) AddJob(r schedules.NewJobRequest) (*schedules.BotJob, error) {
 	return j, err
 }
 
-// CancelJob cancels a bot job; false for an unknown or ended one.
+// CancelJob cancels a bot job, or kills a sleeping script; false for an
+// unknown or ended one.
 func (s *Service) CancelJob(id string) bool {
-	if s.sched == nil || !s.sched.store.Cancel(strings.TrimSpace(id)) {
+	id = strings.TrimSpace(id)
+	if pid, err := strconv.Atoi(strings.TrimPrefix(id, sleepIDPrefix)); err == nil && strings.HasPrefix(id, sleepIDPrefix) {
+		if !executor.Procs.Kill(pid) {
+			return false
+		}
+		s.refreshSchedules(false)
+		return true
+	}
+	if s.sched == nil || !s.sched.store.Cancel(id) {
 		return false
 	}
 	s.refreshSchedules(true)
@@ -100,7 +111,11 @@ func (s *Service) refreshSchedules(scan bool) {
 		}
 	}
 	botJobs = sc.store.List()
-	jobs := append(botJobs, claudeJobs...)
+	s.procMu.RLock()
+	procs := s.procs
+	s.procMu.RUnlock()
+	jobs := append(botJobs, sc.sleeps.update(procs, time.Now())...)
+	jobs = append(jobs, claudeJobs...)
 	sig := schedules.Signature(jobs)
 	if sig == sc.lastSig {
 		return
@@ -237,6 +252,10 @@ func (s *Service) runCommandJob(ctx context.Context, j schedules.BotJob) string 
 		return fmt.Sprintf("Falló (%v)\n%s", err, tail)
 	}
 	if tail == "" {
+		// Scripts that write to their own log print nothing: show the log instead.
+		if line := lastLogLine(j.Dir); line != "" {
+			return "OK · " + line
+		}
 		return "OK"
 	}
 	return "OK · " + tail

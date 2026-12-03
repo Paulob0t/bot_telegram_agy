@@ -95,7 +95,7 @@ func RunCLI(baseURL, token string, args []string, stdout, stderr io.Writer) int 
 	now := time.Now()
 	req := NewJobRequest{
 		Kind:      KindPrompt,
-		Engine:    os.Getenv("AGENTE_BOT_ENGINE"),
+		Engine:    callerEngine(),
 		SessionID: os.Getenv("AGENTE_BOT_SESSION"),
 		Text:      text,
 		Cron:      *cron,
@@ -209,4 +209,35 @@ func (c cliClient) do(method, path string, body, out any) error {
 		return json.Unmarshal(raw, out)
 	}
 	return nil
+}
+
+// callerEngine says which agent ran this command: the app sets
+// AGENTE_BOT_ENGINE; from a terminal session it is the nearest claude or agy
+// among the parent processes.
+func callerEngine() string {
+	if e := strings.TrimSpace(os.Getenv("AGENTE_BOT_ENGINE")); e != "" {
+		return e
+	}
+	pid := os.Getppid()
+	for depth := 0; depth < 32 && pid > 1; depth++ {
+		if comm, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm"); err == nil {
+			switch strings.TrimSpace(string(comm)) {
+			case "claude":
+				return "claude"
+			case "agy":
+				return "agy"
+			}
+		}
+		raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+		if err != nil {
+			break
+		}
+		st := string(raw)
+		f := strings.Fields(st[strings.LastIndexByte(st, ')')+1:])
+		if len(f) < 2 {
+			break
+		}
+		pid, _ = strconv.Atoi(f[1])
+	}
+	return ""
 }

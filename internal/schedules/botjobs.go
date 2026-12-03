@@ -125,6 +125,7 @@ func (j *BotJob) Timeline() Job {
 		ID:         j.ID,
 		Engine:     j.Engine,
 		Source:     SourceBot,
+		SessionID:  j.SessionID,
 		Kind:       j.Kind,
 		Project:    filepath.Base(j.Dir),
 		Cron:       j.Cron,

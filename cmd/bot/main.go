@@ -63,7 +63,7 @@ func main() {
 
 	st := state.New(cfg)
 
-	// Subcomandos CLI: dialog, stats, hook agy|claude|claude-perm|claude-ask, notify, mobile-info
+	// Subcomandos CLI: dialog, stats, hook agy|claude|claude-perm|claude-ask|session-context, notify, mobile-info
 	if args := flag.Args(); len(args) > 0 {
 		switch args[0] {
 		case "dialog", "token-dialog":
@@ -82,7 +82,9 @@ func main() {
 			fmt.Println(string(raw))
 			return
 		case "hook":
-			if len(args) > 1 && args[1] == "claude-ask" {
+			if len(args) > 1 && args[1] == "session-context" {
+				hooks.RunSessionContextHook()
+			} else if len(args) > 1 && args[1] == "claude-ask" {
 				hooks.RunClaudeQuestionHook(cfg, st)
 			} else if len(args) > 1 && args[1] == "claude-perm" {
 				hooks.RunClaudePermissionHook(cfg, st)
