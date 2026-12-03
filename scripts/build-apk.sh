@@ -22,4 +22,5 @@ flutter build apk --release \
   --dart-define="APP_BUILD=$BUILD_NUM" \
   --dart-define="HUB_SECRET=$(env_val HUB_SECRET)" \
   --dart-define="GITHUB_GIST_TOKEN=$(env_val GITHUB_GIST_TOKEN)" \
-  --dart-define="GITHUB_GIST_ID=$(env_val GITHUB_GIST_ID)"
+  --dart-define="GITHUB_GIST_ID=$(env_val GITHUB_GIST_ID)" \
+  --dart-define="E2E_KEY=$(env_val E2E_KEY)"

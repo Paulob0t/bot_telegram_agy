@@ -1,7 +1,7 @@
 name: paulobot_mobile
 description: Cliente móvil Flutter + Rive conectado por Tailscale WebSocket al núcleo en Go de Paulobot (AGY / Claude).
 publish_to: "none"
-version: 1.0.33+34
+version: 1.0.33+40
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -17,6 +17,7 @@ dependencies:
   open_filex: ^4.5.0
   path_provider: ^2.1.5
   speech_to_text: ^7.5.0
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:
