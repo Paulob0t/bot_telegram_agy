@@ -72,7 +72,7 @@ class ChatHistoryStore {
 
   /// Open chats survive Android killing the app while the phone is offline.
   static Future<({List<SessionEntry> sessions, String? activeId})>
-  loadSessions() async {
+      loadSessions() async {
     try {
       final f = await _sessionsFile();
       if (!await f.exists())

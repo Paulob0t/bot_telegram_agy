@@ -85,7 +85,8 @@ class GeminiAvatarProfile {
   final String genderStyle; // feminine, masculine, neutral
   final bool eyelashes;
   final int skinColor;
-  final String hairStyle; // short, curly, spiky, long, wavy_long, ponytail, afro, none
+  final String
+      hairStyle; // short, curly, spiky, long, wavy_long, ponytail, afro, none
   final int hairColor;
   final String glasses; // none, round, square, visor
   final String facialHair; // none, beard, goatee, mustache
@@ -168,14 +169,18 @@ class GeminiAvatarProfile {
         'variant': variant,
         'genderStyle': genderStyle,
         'eyelashes': eyelashes,
-        'skinColor': '#${(skinColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+        'skinColor':
+            '#${(skinColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
         'hairStyle': hairStyle,
-        'hairColor': '#${(hairColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+        'hairColor':
+            '#${(hairColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
         'glasses': glasses,
         'facialHair': facialHair,
         'headwear': headwear,
-        'hoodieColor': '#${(hoodieColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
-        'accentColor': '#${(accentColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+        'hoodieColor':
+            '#${(hoodieColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+        'accentColor':
+            '#${(accentColor & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
         'vibe': vibe,
       };
 }

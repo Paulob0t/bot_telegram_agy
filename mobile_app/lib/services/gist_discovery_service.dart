@@ -9,7 +9,7 @@ class GistDiscoveryService {
   final http.Client _client;
 
   GistDiscoveryService({http.Client? client})
-    : _client = client ?? http.Client();
+      : _client = client ?? http.Client();
 
   /// Consulta `GET https://api.github.com/gists/<gistId>` y extrae `hub_url` de `hub_config.json`.
   Future<String> fetchActiveHubUrl({
@@ -23,15 +23,13 @@ class GistDiscoveryService {
     }
 
     final uri = Uri.parse('https://api.github.com/gists/$cleanId');
-    final resp = await _client
-        .get(
-          uri,
-          headers: {
-            'Authorization': 'Bearer $cleanToken',
-            'Accept': 'application/vnd.github+json',
-          },
-        )
-        .timeout(const Duration(seconds: 10));
+    final resp = await _client.get(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $cleanToken',
+        'Accept': 'application/vnd.github+json',
+      },
+    ).timeout(const Duration(seconds: 10));
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception('GitHub Gist HTTP ${resp.statusCode}');

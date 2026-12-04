@@ -95,7 +95,8 @@ class PermissionRequestCard extends StatelessWidget {
   void _answer(BuildContext context, String id, bool allow) {
     if (!client.respondPermission(id, allow)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sin conexión con la PC; no se envió la respuesta')),
+        const SnackBar(
+            content: Text('Sin conexión con la PC; no se envió la respuesta')),
       );
     }
   }

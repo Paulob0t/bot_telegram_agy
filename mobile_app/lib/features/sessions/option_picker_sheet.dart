@@ -10,7 +10,8 @@ typedef _PickerItem = ({String label, String sub, String command, bool active});
 
 /// Opens the model, project or resume picker. `/new` starts the chat flow:
 /// project, then always the resume list of that project.
-Future<void> showOptionPicker(BuildContext context, AgyWsClient client, String cmd) async {
+Future<void> showOptionPicker(
+    BuildContext context, AgyWsClient client, String cmd) async {
   if (cmd == '/new') cmd = '/project';
   var data = await client.fetchOptionsOverWs(cmd);
   if (!context.mounted) return;

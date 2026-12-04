@@ -31,11 +31,13 @@ class AvatarPrefsController extends ChangeNotifier {
     try {
       final file = await _file();
       if (!await file.exists()) return;
-      final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final data =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final name = data['assistantName'] as String?;
       if (name != null && name.isNotEmpty) assistantName = name;
       style = _enumAt(AvatarStyle.values, data['avatarStyle']) ?? style;
-      accessory = _enumAt(AvatarAccessory.values, data['avatarAccessory']) ?? accessory;
+      accessory =
+          _enumAt(AvatarAccessory.values, data['avatarAccessory']) ?? accessory;
       final accentVal = data['avatarAccent'] as int?;
       if (accentVal != null) accent = Color(accentVal);
       final bgVal = data['avatarBoxBg'] as int?;
@@ -93,7 +95,10 @@ class AvatarPrefsController extends ChangeNotifier {
   }
 
   bool isBuiltInStyle(AvatarStyle s) =>
-      style == s && customRivePath == null && customPhotoPath == null && geminiProfile == null;
+      style == s &&
+      customRivePath == null &&
+      customPhotoPath == null &&
+      geminiProfile == null;
 
   void setAccessory(AvatarAccessory next) {
     accessory = next;

@@ -26,9 +26,9 @@ class _StatusBubbleState extends State<StatusBubble> {
     final liveTool = widget.liveTool;
     final (String label, Color dotColor) = switch (state) {
       CharacterState.thinking => (
-        liveTool.isNotEmpty ? liveTool : 'Pensando...',
-        AppColors.warning,
-      ),
+          liveTool.isNotEmpty ? liveTool : 'Pensando...',
+          AppColors.warning,
+        ),
       CharacterState.speaking => ('Respondiendo...', AppColors.success),
       CharacterState.listening => ('Escribiendo...', AppColors.info),
       CharacterState.sleeping => ('PC offline', AppColors.textFaint),
@@ -49,9 +49,8 @@ class _StatusBubbleState extends State<StatusBubble> {
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: _expanded
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.center,
+          crossAxisAlignment:
+              _expanded ? CrossAxisAlignment.start : CrossAxisAlignment.center,
           children: [
             Container(
               width: 7,

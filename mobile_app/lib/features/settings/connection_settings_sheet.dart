@@ -34,7 +34,8 @@ void showConnectionSettingsSheet(
     );
     // Persist direct-mode values first, then reconnect through the hub when on.
     unawaited(() async {
-      await client.updateCredentials(wsUrl: urlCtrl.text, bearerToken: tokCtrl.text);
+      await client.updateCredentials(
+          wsUrl: urlCtrl.text, bearerToken: tokCtrl.text);
       await client.configureHubRelay(hubCreds);
     }());
   }
@@ -68,21 +69,24 @@ void showConnectionSettingsSheet(
               TextField(
                 controller: urlCtrl,
                 style: _fieldStyle,
-                decoration: appFieldDecoration('WebSocket URL (ws://100.x.y.z:8080/ws)'),
+                decoration: appFieldDecoration(
+                    'WebSocket URL (ws://100.x.y.z:8080/ws)'),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: tokCtrl,
                 obscureText: true,
                 style: _fieldStyle,
-                decoration: appFieldDecoration('Bearer Token (MOBILE_WS_TOKEN)'),
+                decoration:
+                    appFieldDecoration('Bearer Token (MOBILE_WS_TOKEN)'),
               ),
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: hubEnabled,
                 onChanged: (v) => setSheetState(() => hubEnabled = v),
-                title: const Text('Conectar por Hub (Gist)', style: _fieldStyle),
+                title:
+                    const Text('Conectar por Hub (Gist)', style: _fieldStyle),
                 subtitle: const Text(
                   'Encuentra la PC aunque cambie de red',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
@@ -100,7 +104,8 @@ void showConnectionSettingsSheet(
                   controller: gistTokCtrl,
                   obscureText: true,
                   style: _fieldStyle,
-                  decoration: appFieldDecoration('Token de GitHub (solo permiso gist)'),
+                  decoration:
+                      appFieldDecoration('Token de GitHub (solo permiso gist)'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -115,13 +120,15 @@ void showConnectionSettingsSheet(
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.accent,
                   foregroundColor: const Color(0xFF0D1117),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () {
                   Navigator.of(ctx).pop();
                   save();
                 },
-                child: const Text('Guardar y Reconectar', style: TextStyle(fontWeight: FontWeight.w600)),
+                child: const Text('Guardar y Reconectar',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
               ),
             ],
           ),

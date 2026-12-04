@@ -19,15 +19,14 @@ typedef UploadedFile = ({String path, String fileName});
 typedef HubHttpResponse = ({int status, List<int> body});
 
 /// Sends one HTTP call to the PC as a (sealed) WebSocket message through the hub.
-typedef HubHttp =
-    Future<HubHttpResponse> Function({
-      required String method,
-      required String path,
-      Map<String, String>? query,
-      Map<String, String> fields,
-      String? filePath,
-      required Duration timeout,
-    });
+typedef HubHttp = Future<HubHttpResponse> Function({
+  required String method,
+  required String path,
+  Map<String, String>? query,
+  Map<String, String> fields,
+  String? filePath,
+  required Duration timeout,
+});
 
 /// HTTP endpoints of the PC's mobile server: direct, derived from the WebSocket
 /// URL, or relayed through the hub when [hub] is set.
@@ -62,10 +61,16 @@ class PcHttpApi {
     final relay = hub;
     if (relay != null) {
       return _decodeHub(
-        await relay(method: 'GET', path: path, query: query, fields: const {}, timeout: timeout),
+        await relay(
+            method: 'GET',
+            path: path,
+            query: query,
+            fields: const {},
+            timeout: timeout),
       );
     }
-    final res = await http.get(_uri(path, query), headers: _auth).timeout(timeout);
+    final res =
+        await http.get(_uri(path, query), headers: _auth).timeout(timeout);
     if (res.statusCode != 200) throw PcApiException('HTTP ${res.statusCode}');
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
@@ -117,17 +122,17 @@ class PcHttpApi {
 
   /// Raw JSON of `POST /avatar/from-photo`: `variants` list or single `traits`.
   Future<Map<String, dynamic>> avatarFromPhoto(String filePath) => _postFile(
-    '/avatar/from-photo',
-    filePath,
-    timeout: const Duration(seconds: 90),
-  );
+        '/avatar/from-photo',
+        filePath,
+        timeout: const Duration(seconds: 90),
+      );
 
   /// Obsidian vault listing or note content.
   Future<Map<String, dynamic>> obsidian(String relPath) => _getJson(
-    '/obsidian',
-    const Duration(seconds: 10),
-    relPath.isEmpty ? null : {'path': relPath},
-  );
+        '/obsidian',
+        const Duration(seconds: 10),
+        relPath.isEmpty ? null : {'path': relPath},
+      );
 
   /// `{build, version, apk_exists}` of the APK the PC can serve.
   Future<Map<String, dynamic>> version() =>
@@ -136,7 +141,8 @@ class PcHttpApi {
   /// Downloads the APK served by the PC into [dest].
   Future<File> downloadApk(File dest) async {
     // 65 MB is too big for one hub message; updates still need the direct link.
-    if (hub != null) throw const PcApiException('APK solo por conexión directa');
+    if (hub != null)
+      throw const PcApiException('APK solo por conexión directa');
     final res = await http
         .get(_uri('/apk'), headers: _auth)
         .timeout(const Duration(minutes: 5));

@@ -168,7 +168,8 @@ class _ObsidianVaultSheetState extends State<ObsidianVaultSheet> {
                       icon: const Icon(Icons.copy_rounded, size: 15),
                       label: const Text(
                         'Copiar',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
                     if (widget.onInsertIntoInput != null) ...[

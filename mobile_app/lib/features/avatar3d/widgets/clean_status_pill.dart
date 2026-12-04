@@ -126,9 +126,8 @@ class _CleanStatusPillState extends State<CleanStatusPill>
           AnimatedBuilder(
             animation: _pulse,
             builder: (context, _) {
-              final alpha = act.state.isWorking
-                  ? 0.45 + (_pulse.value * 0.55)
-                  : 1.0;
+              final alpha =
+                  act.state.isWorking ? 0.45 + (_pulse.value * 0.55) : 1.0;
               return Container(
                 width: 6,
                 height: 6,
@@ -208,7 +207,8 @@ class AvatarDetailCard extends StatelessWidget {
       onLongPress: () {
         Clipboard.setData(ClipboardData(text: detail));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Copiado'), duration: Duration(seconds: 1)),
+          const SnackBar(
+              content: Text('Copiado'), duration: Duration(seconds: 1)),
         );
       },
       child: Container(

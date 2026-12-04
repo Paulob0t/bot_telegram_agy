@@ -23,7 +23,8 @@ void showNotificationsSheet(BuildContext context, AgyWsClient client) {
                 child: Row(
                   children: [
                     const Expanded(
-                      child: Text('Buzón de Tareas (AGY / Claude)', style: sheetTitleStyle),
+                      child: Text('Buzón de Tareas (AGY / Claude)',
+                          style: sheetTitleStyle),
                     ),
                     if (notifs.isNotEmpty)
                       TextButton(
@@ -31,7 +32,8 @@ void showNotificationsSheet(BuildContext context, AgyWsClient client) {
                           client.clearNotifications();
                           Navigator.of(ctx).pop();
                         },
-                        child: const Text('Limpiar', style: TextStyle(color: AppColors.danger)),
+                        child: const Text('Limpiar',
+                            style: TextStyle(color: AppColors.danger)),
                       ),
                   ],
                 ),
@@ -42,7 +44,8 @@ void showNotificationsSheet(BuildContext context, AgyWsClient client) {
                     ? const Center(
                         child: Text(
                           'Sin notificaciones de terminal/IDE aún.',
-                          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                          style: TextStyle(
+                              color: AppColors.textMuted, fontSize: 13),
                         ),
                       )
                     : ListView.separated(
@@ -58,7 +61,10 @@ void showNotificationsSheet(BuildContext context, AgyWsClient client) {
                           ),
                           child: SelectableText(
                             notifs[idx].text,
-                            style: const TextStyle(color: AppColors.text, fontSize: 13, height: 1.4),
+                            style: const TextStyle(
+                                color: AppColors.text,
+                                fontSize: 13,
+                                height: 1.4),
                           ),
                         ),
                       ),

@@ -27,7 +27,16 @@ class CommandsDrawer extends StatelessWidget {
       (Icons.info_outline, 'Estado del sistema', '/status'),
       (Icons.memory, 'Cambiar modelo', '/model'),
       (Icons.data_usage, 'Cuotas de tokens', '/tokens'),
-      (Icons.verified_user_outlined, 'Aprobar herramientas (on/off)', '/approvals'),
+      (
+        Icons.verified_user_outlined,
+        'Aprobar herramientas (on/off)',
+        '/approvals'
+      ),
+      (
+        Icons.quiz_outlined,
+        'Preguntas de Claude al cel (on/off)',
+        '/preguntas'
+      ),
       (Icons.stop_circle_outlined, 'Detener ejecución', '/stop'),
     ];
 
@@ -252,7 +261,7 @@ class CommandsDrawer extends StatelessWidget {
                         ),
                       ),
                       subtitle: const Text(
-                        'Nueva versión disponible por Tailscale',
+                        'Nueva versión disponible en la PC',
                         style: TextStyle(
                           color: Color(0xFF8B949E),
                           fontSize: 11,
@@ -314,15 +323,18 @@ class _EngineSwitchState extends State<_EngineSwitch> {
           const Icon(Icons.swap_horiz, color: Color(0xFF8B949E), size: 20),
           const SizedBox(width: 14),
           const Expanded(
-            child: Text('Motor', style: TextStyle(color: Color(0xFFE6EDF3), fontSize: 14)),
+            child: Text('Motor',
+                style: TextStyle(color: Color(0xFFE6EDF3), fontSize: 14)),
           ),
           if (_failed)
-            const Text('Sin conexión', style: TextStyle(color: Color(0xFF6E7681), fontSize: 12))
+            const Text('Sin conexión',
+                style: TextStyle(color: Color(0xFF6E7681), fontSize: 12))
           else if (_engine == null)
             const SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF8B949E)),
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: Color(0xFF8B949E)),
             )
           else
             SegmentedButton<String>(

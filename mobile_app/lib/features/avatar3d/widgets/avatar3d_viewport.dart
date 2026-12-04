@@ -97,7 +97,8 @@ class _Avatar3DViewportState extends State<Avatar3DViewport> {
       animation: _controller,
       builder: (context, _) {
         final act = _controller.activity;
-        final showPill = act.state != Avatar3DState.idle && act.label.isNotEmpty;
+        final showPill =
+            act.state != Avatar3DState.idle && act.label.isNotEmpty;
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -162,7 +163,9 @@ class _Avatar3DViewportState extends State<Avatar3DViewport> {
                     )
                   : const SizedBox.shrink(),
             ),
-            if (_showDetail && act.detail.isNotEmpty && act.state != Avatar3DState.idle)
+            if (_showDetail &&
+                act.detail.isNotEmpty &&
+                act.state != Avatar3DState.idle)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: AvatarDetailCard(detail: act.detail),

@@ -22,6 +22,7 @@ void main() {
     bearerToken: defaultToken,
   );
   LocalNotifier.onPermissionAction = client.respondPermission;
+  LocalNotifier.onQuestionAction = client.respondQuestion;
   client.connect();
 
   runApp(PaulobotCompanionApp(client: client));

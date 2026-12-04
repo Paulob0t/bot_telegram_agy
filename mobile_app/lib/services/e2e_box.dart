@@ -26,7 +26,8 @@ class E2EBox {
     if (envKey.trim().isEmpty) return null;
     final bytes = base64.decode(base64.normalize(envKey.trim()));
     if (bytes.length != 32) {
-      throw FormatException('E2E_KEY debe medir 32 bytes, mide ${bytes.length}');
+      throw FormatException(
+          'E2E_KEY debe medir 32 bytes, mide ${bytes.length}');
     }
     return E2EBox._(SecretKey(bytes));
   }
@@ -64,12 +65,14 @@ class E2EBox {
     if (data.length < 16) throw const FormatException('e2e: datos cortos');
     final split = data.length - 16;
     final plain = await _aes.decrypt(
-      SecretBox(data.sublist(0, split), nonce: nonce, mac: Mac(data.sublist(split))),
+      SecretBox(data.sublist(0, split),
+          nonce: nonce, mac: Mac(data.sublist(split))),
       secretKey: _key,
       aad: utf8.encode(toClient),
     );
     final inner = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
-    final sent = DateTime.fromMillisecondsSinceEpoch(((inner['ts'] as num?) ?? 0).toInt() * 1000);
+    final sent = DateTime.fromMillisecondsSinceEpoch(
+        ((inner['ts'] as num?) ?? 0).toInt() * 1000);
     final now = DateTime.now();
     if (now.difference(sent).abs() > maxSkew) {
       throw const FormatException('e2e: mensaje fuera de tiempo');

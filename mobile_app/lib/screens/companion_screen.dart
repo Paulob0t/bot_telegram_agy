@@ -16,6 +16,7 @@ import '../features/notifications/notifications_sheet.dart';
 import '../features/sessions/option_picker_sheet.dart';
 import '../features/settings/connection_settings_sheet.dart';
 import '../widgets/permission_request_card.dart';
+import '../widgets/question_request_card.dart';
 import '../widgets/status_bubble.dart';
 import '../features/avatar3d/models/avatar3d_state.dart';
 import '../features/avatar3d/widgets/avatar3d_viewport.dart';
@@ -38,7 +39,8 @@ class CompanionScreen extends StatefulWidget {
   State<CompanionScreen> createState() => _CompanionScreenState();
 }
 
-class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingObserver {
+class _CompanionScreenState extends State<CompanionScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final stt.SpeechToText _speech = stt.SpeechToText();
@@ -75,22 +77,22 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
 
   void _copySelectedMessages() {
     final selected = widget.client.messages
-        .where((m) => _selectedMsgIds.contains(m.id) && m.text.trim().isNotEmpty)
+        .where(
+            (m) => _selectedMsgIds.contains(m.id) && m.text.trim().isNotEmpty)
         .toList();
     if (selected.isEmpty) return;
 
     final text = selected.length == 1
         ? selected.first.text.trim()
-        : selected
-            .map((m) => m.text.trim())
-            .join('\n\n');
+        : selected.map((m) => m.text.trim()).join('\n\n');
 
     Clipboard.setData(ClipboardData(text: text));
     final count = selected.length;
     setState(() => _selectedMsgIds.clear());
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$count ${count == 1 ? "mensaje copiado" : "mensajes copiados"} al portapapeles'),
+        content: Text(
+            '$count ${count == 1 ? "mensaje copiado" : "mensajes copiados"} al portapapeles'),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -130,15 +132,15 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     widget.client.isAppInForeground = state == AppLifecycleState.resumed;
-    if (state == AppLifecycleState.resumed) widget.client.reconnectNowIfNeeded();
+    if (state == AppLifecycleState.resumed)
+      widget.client.reconnectNowIfNeeded();
   }
 
   void _onTextChanged() {
     final text = _inputController.text;
     widget.client.setUserListening(text.trim().isNotEmpty);
-    final nextQuery = text.startsWith('/') && !text.contains(' ')
-        ? text.toLowerCase()
-        : '';
+    final nextQuery =
+        text.startsWith('/') && !text.contains(' ') ? text.toLowerCase() : '';
     if (nextQuery != _slashQuery) {
       setState(() => _slashQuery = nextQuery);
     }
@@ -202,7 +204,10 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
       _openOptionPicker('/model');
       return;
     }
-    if (lower == '/project' || lower == '/cd' || lower == '/new' || lower == '/nuevo') {
+    if (lower == '/project' ||
+        lower == '/cd' ||
+        lower == '/new' ||
+        lower == '/nuevo') {
       _inputController.clear();
       _openOptionPicker('/project');
       return;
@@ -248,7 +253,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
       onAttach: () => setState(() {
         if (!_stagedAttachments.contains(path)) _stagedAttachments.add(path);
       }),
-      onCreateAvatar: () => generateAvatarFromPhoto(context, _prefs, widget.client, path),
+      onCreateAvatar: () =>
+          generateAvatarFromPhoto(context, _prefs, widget.client, path),
     );
   }
 
@@ -266,6 +272,7 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
         child: Column(
           children: [
             PermissionRequestCard(client: widget.client),
+            QuestionRequestCard(client: widget.client),
             SessionStatusBanners(client: widget.client),
             // Header minimalista fijo centrado con Stack: [=]  [Cuadrito + Nombre]  [🔔] [⚙️]
             Padding(
@@ -280,17 +287,20 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                       children: [
                         Builder(
                           builder: (btnCtx) {
-                            final hasUnread = widget.client.sessions.any((s) => s.hasUnread);
+                            final hasUnread =
+                                widget.client.sessions.any((s) => s.hasUnread);
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
                                 IconButton(
                                   tooltip: 'Menú de comandos',
-                                  onPressed: () => Scaffold.of(btnCtx).openDrawer(),
+                                  onPressed: () =>
+                                      Scaffold.of(btnCtx).openDrawer(),
                                   style: IconButton.styleFrom(
                                     backgroundColor: const Color(0xFF1A1D21),
                                   ),
-                                  icon: const Icon(Icons.drag_handle, color: Color(0xFFE6EDF3), size: 20),
+                                  icon: const Icon(Icons.drag_handle,
+                                      color: Color(0xFFE6EDF3), size: 20),
                                 ),
                                 if (hasUnread)
                                   Positioned(
@@ -311,7 +321,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         ),
                         if (widget.client.activeWorker.isNotEmpty) ...[
                           const SizedBox(width: 6),
-                          WorkerStatusPill(activeWorker: widget.client.activeWorker),
+                          WorkerStatusPill(
+                              activeWorker: widget.client.activeWorker),
                         ],
                       ],
                     ),
@@ -347,7 +358,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         ),
                         const SizedBox(height: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 3),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1A1D21),
                             borderRadius: BorderRadius.circular(14),
@@ -361,7 +373,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                             ),
                           ),
                         ),
-                        if (state != CharacterState.idle && widget.client.activity.label.isEmpty) ...[
+                        if (state != CharacterState.idle &&
+                            widget.client.activity.label.isEmpty) ...[
                           const SizedBox(height: 5),
                           StatusBubble(
                             state: state,
@@ -383,9 +396,11 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                             backgroundColor: const Color(0xFF1A1D21),
                           ),
                           icon: Badge(
-                            isLabelVisible: widget.client.unreadNotifications > 0,
+                            isLabelVisible:
+                                widget.client.unreadNotifications > 0,
                             label: Text('${widget.client.unreadNotifications}'),
-                            child: const Icon(Icons.inbox_rounded, color: Color(0xFFE6EDF3), size: 20),
+                            child: const Icon(Icons.inbox_rounded,
+                                color: Color(0xFFE6EDF3), size: 20),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -400,7 +415,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
             if (_isSelectionMode)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: const BoxDecoration(
                   color: Color(0xFF161B22),
                   border: Border(
@@ -414,7 +430,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Cancelar selección',
                       onPressed: () => setState(() => _selectedMsgIds.clear()),
-                      icon: const Icon(Icons.close_rounded, color: Color(0xFFE6EDF3), size: 19),
+                      icon: const Icon(Icons.close_rounded,
+                          color: Color(0xFFE6EDF3), size: 19),
                     ),
                     const SizedBox(width: 4),
                     Expanded(
@@ -430,8 +447,11 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                     TextButton(
                       onPressed: _selectAllMessages,
                       child: Text(
-                        _selectedMsgIds.length == widget.client.messages.length ? 'Ninguno' : 'Todos',
-                        style: const TextStyle(color: Color(0xFF8B949E), fontSize: 12),
+                        _selectedMsgIds.length == widget.client.messages.length
+                            ? 'Ninguno'
+                            : 'Todos',
+                        style: const TextStyle(
+                            color: Color(0xFF8B949E), fontSize: 12),
                       ),
                     ),
                     FilledButton.tonalIcon(
@@ -439,13 +459,15 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         backgroundColor: const Color(0xFFD97757),
                         foregroundColor: const Color(0xFF0D1117),
                         visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
                       ),
                       onPressed: _copySelectedMessages,
                       icon: const Icon(Icons.copy_rounded, size: 15),
                       label: const Text(
                         'Copiar',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -453,7 +475,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Eliminar seleccionados',
                       onPressed: _deleteSelectedMessages,
-                      icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFF85149), size: 19),
+                      icon: const Icon(Icons.delete_outline_rounded,
+                          color: Color(0xFFF85149), size: 19),
                     ),
                   ],
                 ),
@@ -467,7 +490,7 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         padding: const EdgeInsets.symmetric(horizontal: 32),
                         child: Text(
                           state == CharacterState.sleeping
-                              ? 'Esperando conexión con tu PC por Tailscale (${widget.client.wsUrl}).'
+                              ? 'Esperando conexión con tu PC…'
                               : 'Escribe una tarea para ejecutarla en tu sesión activa de AGY o Claude.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -508,7 +531,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
             if (_slashQuery.isNotEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: const BoxDecoration(
                   color: Color(0xFF15181C),
                   border: Border(
@@ -536,8 +560,10 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                             ),
                             onPressed: () {
                               _inputController.text = '${cmd.$1} ';
-                              _inputController.selection = TextSelection.fromPosition(
-                                TextPosition(offset: _inputController.text.length),
+                              _inputController.selection =
+                                  TextSelection.fromPosition(
+                                TextPosition(
+                                    offset: _inputController.text.length),
                               );
                             },
                           ),
@@ -550,13 +576,19 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
             if (_slashQuery.isEmpty && widget.client.isConnected)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 color: const Color(0xFF0B0C0E),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (final quick in const ['Sí', 'Dale', 'Cancela', '/status'])
+                      for (final quick in const [
+                        'Sí',
+                        'Dale',
+                        'Cancela',
+                        '/status'
+                      ])
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ActionChip(
@@ -564,7 +596,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                             side: const BorderSide(color: Color(0xFF21262D)),
                             label: Text(
                               quick,
-                              style: const TextStyle(color: Color(0xFF8B949E), fontSize: 11),
+                              style: const TextStyle(
+                                  color: Color(0xFF8B949E), fontSize: 11),
                             ),
                             onPressed: () => widget.client.sendPrompt(quick),
                           ),
@@ -606,7 +639,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                             decoration: BoxDecoration(
                               color: const Color(0xFF0D1117),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFD97757)),
+                              border:
+                                  Border.all(color: const Color(0xFFD97757)),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: isImg && File(path).existsSync()
@@ -627,7 +661,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                             top: -5,
                             right: -5,
                             child: GestureDetector(
-                              onTap: () => setState(() => _stagedAttachments.removeAt(idx)),
+                              onTap: () => setState(
+                                  () => _stagedAttachments.removeAt(idx)),
                               child: Container(
                                 padding: const EdgeInsets.all(2),
                                 decoration: const BoxDecoration(
@@ -689,9 +724,12 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         value: 'image',
                         child: Row(
                           children: [
-                            Icon(Icons.image_outlined, color: Color(0xFFD97757), size: 18),
+                            Icon(Icons.image_outlined,
+                                color: Color(0xFFD97757), size: 18),
                             SizedBox(width: 10),
-                            Text('Imagen o captura', style: TextStyle(color: Color(0xFFE6EDF3), fontSize: 13)),
+                            Text('Imagen o captura',
+                                style: TextStyle(
+                                    color: Color(0xFFE6EDF3), fontSize: 13)),
                           ],
                         ),
                       ),
@@ -699,9 +737,12 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         value: 'file',
                         child: Row(
                           children: [
-                            Icon(Icons.attach_file, color: Color(0xFF8B949E), size: 18),
+                            Icon(Icons.attach_file,
+                                color: Color(0xFF8B949E), size: 18),
                             SizedBox(width: 10),
-                            Text('Archivo o PDF', style: TextStyle(color: Color(0xFFE6EDF3), fontSize: 13)),
+                            Text('Archivo o PDF',
+                                style: TextStyle(
+                                    color: Color(0xFFE6EDF3), fontSize: 13)),
                           ],
                         ),
                       ),
@@ -711,13 +752,18 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                           children: [
                             Icon(
                               _isListeningVoice ? Icons.mic : Icons.mic_none,
-                              color: _isListeningVoice ? const Color(0xFFF85149) : const Color(0xFF8B949E),
+                              color: _isListeningVoice
+                                  ? const Color(0xFFF85149)
+                                  : const Color(0xFF8B949E),
                               size: 18,
                             ),
                             const SizedBox(width: 10),
                             Text(
-                              _isListeningVoice ? 'Detener voz' : 'Dictar por voz',
-                              style: const TextStyle(color: Color(0xFFE6EDF3), fontSize: 13),
+                              _isListeningVoice
+                                  ? 'Detener voz'
+                                  : 'Dictar por voz',
+                              style: const TextStyle(
+                                  color: Color(0xFFE6EDF3), fontSize: 13),
                             ),
                           ],
                         ),
@@ -752,11 +798,13 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
                         fillColor: const Color(0xFF0D1117),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(color: Color(0xFF30363D)),
+                          borderSide:
+                              const BorderSide(color: Color(0xFF30363D)),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(color: Color(0xFFD97757)),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFD97757)),
                         ),
                       ),
                     ),
@@ -816,6 +864,7 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
       ),
     );
   }
+
   Future<void> _confirmStop() async {
     final ok = await showDialog<bool>(
       context: context,
@@ -823,8 +872,12 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
         title: const Text('¿Detener la tarea?'),
         content: const Text('Se mata el proceso del agente en tu PC (/stop).'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Detener')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Detener')),
         ],
       ),
     );
@@ -846,7 +899,7 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
       widget.client.connect();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Reconectando a Tailscale…'),
+          content: Text('Reconectando con tu PC…'),
           duration: Duration(seconds: 1),
         ),
       );
@@ -861,9 +914,11 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
     return msgs.last.toolStatus.trim();
   }
 
-  void _openNotificationsInbox() => showNotificationsSheet(context, widget.client);
+  void _openNotificationsInbox() =>
+      showNotificationsSheet(context, widget.client);
 
-  Future<void> _openOptionPicker(String cmd) => showOptionPicker(context, widget.client, cmd);
+  Future<void> _openOptionPicker(String cmd) =>
+      showOptionPicker(context, widget.client, cmd);
 
   void _openObsidianVault() {
     ObsidianVaultSheet.show(
@@ -889,6 +944,7 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
       onOpenSettings: _openConnectionSheet,
     );
   }
+
   Future<void> _toggleVoiceInput() async {
     if (_isListeningVoice) {
       await _speech.stop();
@@ -913,7 +969,8 @@ class _CompanionScreenState extends State<CompanionScreen> with WidgetsBindingOb
     );
   }
 
-  void _openAvatarCustomizer() => showAvatarCustomizerSheet(context, _prefs, widget.client);
+  void _openAvatarCustomizer() =>
+      showAvatarCustomizerSheet(context, _prefs, widget.client);
 }
 
 /// Opens the activity panel; the badge counts the processes AGY/Claude have running.
@@ -941,12 +998,16 @@ class _ActivityButton extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
               decoration: BoxDecoration(
-                color: orphans ? const Color(0xFFD29922) : const Color(0xFF3FB950),
+                color:
+                    orphans ? const Color(0xFFD29922) : const Color(0xFF3FB950),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '$count',
-                style: const TextStyle(color: Colors.black, fontSize: 10, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                    color: Colors.black,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700),
               ),
             ),
           ),

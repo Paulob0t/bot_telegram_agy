@@ -39,8 +39,8 @@ class SessionEntry {
     List<ChatMessage>? messages,
     this.isWorking = false,
     this.hasUnread = false,
-  }) : lastActivity = lastActivity ?? DateTime.now(),
-       messages = messages ?? [];
+  })  : lastActivity = lastActivity ?? DateTime.now(),
+        messages = messages ?? [];
 
   String get displayLabel => project.isNotEmpty ? '$project · $title' : title;
 }
@@ -65,6 +65,7 @@ class AgyWsClient extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   final List<ChatMessage> _notifications = [];
   final List<PermissionRequest> _pendingPermissions = [];
+  final List<QuestionRequest> _pendingQuestions = [];
   final List<ToolLogEntry> _toolLogs = [];
 
   /// Encrypts hub traffic end to end; null when the APK was built without E2E_KEY.
@@ -82,6 +83,7 @@ class AgyWsClient extends ChangeNotifier {
   Future<void> _sendChain = Future.value();
   Future<void> _recvChain = Future.value();
   List<ProcEntry> _processes = const [];
+  List<ScheduleJob> _schedules = const [];
   static const _toolLogKeep = 300;
   int _unreadNotifications = 0;
   String? _lastError;
@@ -138,9 +140,9 @@ class AgyWsClient extends ChangeNotifier {
     this.connectTimeout = const Duration(seconds: 5),
     this.pingInterval = const Duration(seconds: 20),
     this.maxBackoffSeconds = 30,
-  }) : _wsUrl = wsUrl.trim(),
-       _bearerToken = bearerToken.trim(),
-       _userId = userId {
+  })  : _wsUrl = wsUrl.trim(),
+        _bearerToken = bearerToken.trim(),
+        _userId = userId {
     unawaited(_loadLocalHistory());
   }
 
@@ -168,14 +170,49 @@ class AgyWsClient extends ChangeNotifier {
   List<PermissionRequest> get pendingPermissions =>
       List.unmodifiable(_pendingPermissions);
 
-  /// Tool calls of AGY and Claude, oldest first.
-  List<ToolLogEntry> get toolLogs => List.unmodifiable(_toolLogs);
+  /// Questions Claude sessions of the PC are waiting on, oldest first.
+  List<QuestionRequest> get pendingQuestions =>
+      List.unmodifiable(_pendingQuestions);
+
+  /// Answers a question request; null [answers] leaves it to the terminal.
+  /// Returns false when the socket is down.
+  bool respondQuestion(String id, Map<String, String>? answers) {
+    if (!isConnected) return false;
+    try {
+      _send(
+        jsonEncode({
+          'text': '__ans__:$id:${answers == null ? 'pc' : jsonEncode(answers)}',
+          'session_id': _activeSessionId ?? 'default',
+        }),
+      );
+    } catch (_) {
+      return false;
+    }
+    _pendingQuestions.removeWhere((q) => q.id == id);
+    LocalNotifier.cancelQuestion(id);
+    notifyListeners();
+    return true;
+  }
+
+  /// Tool calls of AGY and Claude, oldest first; finished ones expire after
+  /// [ToolLogEntry.finishedTtl].
+  List<ToolLogEntry> get toolLogs {
+    final now = DateTime.now();
+    _toolLogs.removeWhere((l) => l.expired(now));
+    return List.unmodifiable(_toolLogs);
+  }
+
+  /// Tasks the Claude sessions of the PC scheduled (CronCreate), active first.
+  List<ScheduleJob> get schedules => _schedules;
 
   /// Processes AGY or Claude started on the PC, including the ones still alive after their run.
   List<ProcEntry> get processes => _processes;
 
   /// Asks the PC for the current timeline and processes (the activity panel calls it on open).
   bool requestActivitySnapshot() => _sendControl('/procs');
+
+  /// Cancels a task scheduled with agente-bot programar.
+  bool cancelSchedule(String id) => _sendControl('/programadas cancelar $id');
 
   /// Kills a process started by AGY or Claude; the PC refuses any other PID.
   bool killProcess(int pid) => _sendControl('/kill $pid');
@@ -356,7 +393,7 @@ class AgyWsClient extends ChangeNotifier {
     await connect();
   }
 
-  /// Actualiza endpoint de Tailscale y Bearer Token en caliente y reconecta.
+  /// Actualiza endpoint y Bearer Token en caliente y reconecta.
   Future<void> updateCredentials({
     required String wsUrl,
     required String bearerToken,
@@ -440,7 +477,8 @@ class AgyWsClient extends ChangeNotifier {
       _offlineAlertTimer?.cancel();
       if (_offlineAlerted) {
         _offlineAlerted = false;
-        LocalNotifier.show('Conexión restablecida', 'HyprAgent volvió a conectar con tu PC.');
+        LocalNotifier.show(
+            'Conexión restablecida', 'HyprAgent volvió a conectar con tu PC.');
       }
       _setCharacterState(CharacterState.idle);
       unawaited(_checkAndInstallUpdate());
@@ -509,8 +547,7 @@ class AgyWsClient extends ChangeNotifier {
         timestamp: now,
       ),
     );
-    final isControlCmd =
-        text.startsWith('/cd ') ||
+    final isControlCmd = text.startsWith('/cd ') ||
         text.startsWith('/resume ') ||
         text.startsWith('/model ') ||
         text == '/new' ||
@@ -566,10 +603,10 @@ class AgyWsClient extends ChangeNotifier {
   }
 
   PcHttpApi get _api => PcHttpApi(
-    wsUrl: _wsUrl,
-    token: _bearerToken,
-    hub: _viaHub ? _hubHttp : null,
-  );
+        wsUrl: _wsUrl,
+        token: _bearerToken,
+        hub: _viaHub ? _hubHttp : null,
+      );
 
   final Map<String, Completer<HubHttpResponse>> _httpPending = {};
   int _httpSeq = 0;
@@ -622,9 +659,8 @@ class AgyWsClient extends ChangeNotifier {
     if (filePaths.isEmpty) return sendPrompt(promptText);
     try {
       final saved = [for (final f in filePaths) (await _api.upload(f)).path];
-      final header = saved
-          .map((p) => '[Imagen adjunta guardada en: $p]')
-          .join('\n');
+      final header =
+          saved.map((p) => '[Imagen adjunta guardada en: $p]').join('\n');
       final instr = promptText.trim().isNotEmpty
           ? promptText.trim()
           : 'Por favor analiza esta imagen.';
@@ -763,9 +799,13 @@ class AgyWsClient extends ChangeNotifier {
         final prevWorker = _activeWorker;
         _activeWorker = decoded['active_worker'] as String? ?? '';
         if (prevWorker == 'pc' && _activeWorker != 'pc') {
-          LocalNotifier.show('PC desconectada', 'El agente de la PC salió del Hub.');
-        } else if (prevWorker.isNotEmpty && prevWorker != 'pc' && _activeWorker == 'pc') {
-          LocalNotifier.show('PC conectada', 'El agente de la PC volvió al Hub.');
+          LocalNotifier.show(
+              'PC desconectada', 'El agente de la PC salió del Hub.');
+        } else if (prevWorker.isNotEmpty &&
+            prevWorker != 'pc' &&
+            _activeWorker == 'pc') {
+          LocalNotifier.show(
+              'PC conectada', 'El agente de la PC volvió al Hub.');
         }
         _addDebugLog('← hub_status: $_activeWorker');
         if (_activeWorker == 'pc') {
@@ -812,9 +852,8 @@ class AgyWsClient extends ChangeNotifier {
 
         case AgentEventType.notify:
           final title = ev.title.isNotEmpty ? ev.title : 'HyprAgent';
-          final body = ev.text.isNotEmpty
-              ? ev.text
-              : 'Tarea completada en tu PC';
+          final body =
+              ev.text.isNotEmpty ? ev.text : 'Tarea completada en tu PC';
           _notifications.add(
             ChatMessage(
               id: 'n_${DateTime.now().microsecondsSinceEpoch}',
@@ -851,6 +890,25 @@ class AgyWsClient extends ChangeNotifier {
             _activity = ev.activity!;
             notifyListeners();
           }
+          break;
+
+        case AgentEventType.questionRequest:
+          if (ev.message.isEmpty) break;
+          if (ev.done) {
+            _pendingQuestions.removeWhere((q) => q.id == ev.message);
+            LocalNotifier.cancelQuestion(ev.message);
+          } else if (!_pendingQuestions.any((q) => q.id == ev.message) &&
+              ev.questions.isNotEmpty) {
+            final req = QuestionRequest(
+              id: ev.message,
+              workspace: ev.title,
+              questions: ev.questions,
+              receivedAt: DateTime.now(),
+            );
+            _pendingQuestions.add(req);
+            LocalNotifier.showQuestion(req);
+          }
+          notifyListeners();
           break;
 
         case AgentEventType.permissionRequest:
@@ -897,6 +955,11 @@ class AgyWsClient extends ChangeNotifier {
           notifyListeners();
           break;
 
+        case AgentEventType.schedules:
+          _schedules = ev.schedules;
+          notifyListeners();
+          break;
+
         case AgentEventType.unknown:
           break;
       }
@@ -915,7 +978,7 @@ class AgyWsClient extends ChangeNotifier {
         : (_streamingTargetSessionId ?? currentSid);
     final targetList = (sid != currentSid)
         ? (_sessions.where((s) => s.id == sid).firstOrNull?.messages ??
-              _messages)
+            _messages)
         : _messages;
 
     final streamId = _sessionStreamingMsgIds[sid];
@@ -985,6 +1048,7 @@ class AgyWsClient extends ChangeNotifier {
   void _handleDisconnect() {
     // The PC may have killed or ended them while offline; the next snapshot refills it.
     _processes = const [];
+    _schedules = const [];
     _subscription?.cancel();
     _subscription = null;
     _socket = null;
@@ -994,16 +1058,24 @@ class AgyWsClient extends ChangeNotifier {
       LocalNotifier.cancelPermission(p.id);
     }
     _pendingPermissions.clear();
+    // Still pending questions come back in the PC's snapshot on reconnect.
+    for (final q in _pendingQuestions) {
+      LocalNotifier.cancelQuestion(q.id);
+    }
+    _pendingQuestions.clear();
 
     // Si la PC se suspende o pierde conexión, el personaje pasa a sleeping
     _setCharacterState(CharacterState.sleeping);
 
     if (!_disposed && !_manualDisconnect) {
-      if (_everConnected && !_offlineAlerted && !(_offlineAlertTimer?.isActive ?? false)) {
+      if (_everConnected &&
+          !_offlineAlerted &&
+          !(_offlineAlertTimer?.isActive ?? false)) {
         _offlineAlertTimer = Timer(_offlineAlertAfter, () {
           if (isConnected || _disposed || _manualDisconnect) return;
           _offlineAlerted = true;
-          LocalNotifier.show('Sin conexión con la PC', 'Llevo 2 min sin poder conectar. Sigo reintentando.');
+          LocalNotifier.show('Sin conexión con la PC',
+              'Llevo 2 min sin poder conectar. Sigo reintentando.');
         });
       }
       _scheduleExponentialReconnect();

@@ -133,7 +133,8 @@ void showAvatarCustomizerSheet(
                       final path = await _pickSingle(FileType.image);
                       if (path == null || !sheetCtx.mounted) return;
                       Navigator.of(sheetCtx).pop();
-                      await generateAvatarFromPhoto(context, prefs, client, path);
+                      await generateAvatarFromPhoto(
+                          context, prefs, client, path);
                     },
               icon: const Icon(Icons.auto_awesome_rounded, size: 18),
               label: Text(
@@ -150,14 +151,16 @@ void showAvatarCustomizerSheet(
                   showVariantPicker(context, prefs);
                 },
                 icon: const Icon(Icons.grid_view_rounded, size: 18),
-                label: Text('Cambiar entre mis 4 opciones (${prefs.geminiProfile?.vibe ?? "Plush"})'),
+                label: Text(
+                    'Cambiar entre mis 4 opciones (${prefs.geminiProfile?.vibe ?? "Plush"})'),
               ),
             ],
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () async {
                 final path = await _pickSingle(FileType.any);
-                if (path == null || !path.toLowerCase().endsWith('.riv')) return;
+                if (path == null || !path.toLowerCase().endsWith('.riv'))
+                  return;
                 prefs.setCustomRive(path);
                 if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
               },
@@ -193,23 +196,28 @@ void showVariantPicker(BuildContext context, AvatarPrefsController prefs) {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Elige tu versión del personaje', style: sheetTitleStyle),
+                const Text('Elige tu versión del personaje',
+                    style: sheetTitleStyle),
                 const SizedBox(height: 4),
-                const Text('4 estilos creados con los rasgos y paleta de tu foto', style: _labelStyle),
+                const Text(
+                    '4 estilos creados con los rasgos y paleta de tu foto',
+                    style: _labelStyle),
                 const SizedBox(height: 10),
                 _ChipRow(label: 'Rasgos:', children: [
                   ChoiceChip(
                     label: const Text('Masculino'),
                     selected: !active.isFeminine,
                     onSelected: (_) => prefs.editVariants(
-                      (e) => e.copyWith(genderStyle: 'masculine', eyelashes: false),
+                      (e) => e.copyWith(
+                          genderStyle: 'masculine', eyelashes: false),
                     ),
                   ),
                   ChoiceChip(
                     label: const Text('Femenino'),
                     selected: active.isFeminine,
                     onSelected: (_) => prefs.editVariants(
-                      (e) => e.copyWith(genderStyle: 'feminine', eyelashes: true),
+                      (e) =>
+                          e.copyWith(genderStyle: 'feminine', eyelashes: true),
                     ),
                   ),
                 ]),
@@ -219,7 +227,8 @@ void showVariantPicker(BuildContext context, AvatarPrefsController prefs) {
                     ChoiceChip(
                       label: Text(h.$2),
                       selected: active.hairStyle == h.$1,
-                      onSelected: (_) => prefs.editVariants((e) => e.copyWith(hairStyle: h.$1)),
+                      onSelected: (_) => prefs
+                          .editVariants((e) => e.copyWith(hairStyle: h.$1)),
                     ),
                 ]),
                 const SizedBox(height: 8),
@@ -227,7 +236,8 @@ void showVariantPicker(BuildContext context, AvatarPrefsController prefs) {
                   children: [
                     const Text('Fondo cuadro:', style: _labelStyle),
                     const SizedBox(width: 8),
-                    Expanded(child: _BoxBackgroundRow(prefs: prefs, swatchSize: 24)),
+                    Expanded(
+                        child: _BoxBackgroundRow(prefs: prefs, swatchSize: 24)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -296,7 +306,8 @@ class _ColorDot extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _ColorDot({required this.color, required this.selected, required this.onTap});
+  const _ColorDot(
+      {required this.color, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -309,7 +320,8 @@ class _ColorDot extends StatelessWidget {
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
-          border: Border.all(color: selected ? Colors.white : Colors.transparent, width: 2),
+          border: Border.all(
+              color: selected ? Colors.white : Colors.transparent, width: 2),
         ),
       ),
     );

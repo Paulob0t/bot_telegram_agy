@@ -28,12 +28,16 @@ class ChatMessageBubble extends StatelessWidget {
         ? const Color(0xFF28221E)
         : (message.isUser
             ? const Color(0xFF21262D)
-            : (message.isError ? const Color(0xFF2D1619) : const Color(0xFF161B22)));
+            : (message.isError
+                ? const Color(0xFF2D1619)
+                : const Color(0xFF161B22)));
     final borderColor = isSelected
         ? const Color(0xFFD97757)
         : (message.isUser
             ? const Color(0xFF30363D)
-            : (message.isError ? const Color(0xFFF85149) : const Color(0xFF21262D)));
+            : (message.isError
+                ? const Color(0xFFF85149)
+                : const Color(0xFF21262D)));
 
     final bubble = Container(
       margin: const EdgeInsets.symmetric(vertical: 5),
@@ -150,7 +154,9 @@ class FormattedMessageText extends StatelessWidget {
             ),
           ),
         );
-      } else if (tok.startsWith('**') && tok.endsWith('**') && tok.length >= 4) {
+      } else if (tok.startsWith('**') &&
+          tok.endsWith('**') &&
+          tok.length >= 4) {
         spans.add(
           TextSpan(
             text: tok.substring(2, tok.length - 2),

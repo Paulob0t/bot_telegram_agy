@@ -70,8 +70,8 @@ class _RiveCompanionAvatarState extends State<RiveCompanionAvatar>
         file = RiveFile.import(data);
       }
       final artboard = file.mainArtboard;
-      StateMachineController? controller =
-          StateMachineController.fromArtboard(artboard, widget.stateMachineName);
+      StateMachineController? controller = StateMachineController.fromArtboard(
+          artboard, widget.stateMachineName);
       controller ??= artboard.stateMachines.isNotEmpty
           ? StateMachineController.fromArtboard(
               artboard,
@@ -245,7 +245,8 @@ class _ProceduralCharacterPainter extends CustomPainter {
     }
 
     // 2. Accesorios (Pelo, Antena, Corona)
-    final topEdge = headCenter.dy - (style == AvatarStyle.orbCore ? radius * 0.96 : radius * 0.87);
+    final topEdge = headCenter.dy -
+        (style == AvatarStyle.orbCore ? radius * 0.96 : radius * 0.87);
     final accPaint = Paint()
       ..color = accentColor
       ..style = PaintingStyle.stroke
@@ -255,8 +256,10 @@ class _ProceduralCharacterPainter extends CustomPainter {
     if (accessory == AvatarAccessory.hair) {
       final hair = Path()
         ..moveTo(headCenter.dx - 10, topEdge)
-        ..quadraticBezierTo(headCenter.dx - 4, topEdge - 10, headCenter.dx + 2, topEdge - 3)
-        ..quadraticBezierTo(headCenter.dx + 8, topEdge - 11, headCenter.dx + 12, topEdge);
+        ..quadraticBezierTo(
+            headCenter.dx - 4, topEdge - 10, headCenter.dx + 2, topEdge - 3)
+        ..quadraticBezierTo(
+            headCenter.dx + 8, topEdge - 11, headCenter.dx + 12, topEdge);
       canvas.drawPath(hair, accPaint);
     } else if (accessory == AvatarAccessory.curlyHair) {
       final curlPaint = Paint()
@@ -272,11 +275,14 @@ class _ProceduralCharacterPainter extends CustomPainter {
         final cy = topEdge + radius * 0.22 + i * (radius * 0.42);
         final wobble = i.isEven ? -2.0 : 2.0;
         canvas.drawCircle(Offset(leftX + wobble, cy), radius * 0.22, curlPaint);
-        canvas.drawCircle(Offset(rightX - wobble, cy), radius * 0.22, curlPaint);
+        canvas.drawCircle(
+            Offset(rightX - wobble, cy), radius * 0.22, curlPaint);
       }
     } else if (accessory == AvatarAccessory.antenna) {
-      canvas.drawLine(Offset(headCenter.dx, topEdge), Offset(headCenter.dx, topEdge - 9), accPaint);
-      canvas.drawCircle(Offset(headCenter.dx, topEdge - 11), 3.0, Paint()..color = accentColor);
+      canvas.drawLine(Offset(headCenter.dx, topEdge),
+          Offset(headCenter.dx, topEdge - 9), accPaint);
+      canvas.drawCircle(Offset(headCenter.dx, topEdge - 11), 3.0,
+          Paint()..color = accentColor);
     } else if (accessory == AvatarAccessory.crown) {
       final crown = Path()
         ..moveTo(headCenter.dx - 11, topEdge - 1)
@@ -303,14 +309,19 @@ class _ProceduralCharacterPainter extends CustomPainter {
       final visorW = radius * 1.4;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(headCenter.dx, headCenter.dy - 3), width: visorW, height: 8),
+          Rect.fromCenter(
+              center: Offset(headCenter.dx, headCenter.dy - 3),
+              width: visorW,
+              height: 8),
           const Radius.circular(4),
         ),
         eyePaint,
       );
     } else if (state == CharacterState.sleeping) {
-      canvas.drawLine(leftEye.translate(-7, 0), leftEye.translate(7, 0), eyePaint);
-      canvas.drawLine(rightEye.translate(-7, 0), rightEye.translate(7, 0), eyePaint);
+      canvas.drawLine(
+          leftEye.translate(-7, 0), leftEye.translate(7, 0), eyePaint);
+      canvas.drawLine(
+          rightEye.translate(-7, 0), rightEye.translate(7, 0), eyePaint);
     } else if (state == CharacterState.thinking) {
       final shift = math.cos(angle) * 3.5;
       canvas.drawCircle(leftEye.translate(shift, -1), 4.5, eyePaint);
@@ -345,7 +356,8 @@ class _ProceduralCharacterPainter extends CustomPainter {
         eyePaint,
       );
     } else {
-      canvas.drawLine(mouthCenter.translate(-7, 0), mouthCenter.translate(7, 0), eyePaint);
+      canvas.drawLine(
+          mouthCenter.translate(-7, 0), mouthCenter.translate(7, 0), eyePaint);
     }
   }
 
